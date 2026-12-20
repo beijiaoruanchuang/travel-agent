@@ -1,0 +1,20 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+config.local.*
+local.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+*.idsig
+# user data
+user-data/
+private-data/
+real-media/
+*.log
+# OS and IDE
+.vscode/
+.idea/
+.DS_Store
