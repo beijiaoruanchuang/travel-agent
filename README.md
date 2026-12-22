@@ -11,7 +11,7 @@
 |A|feature/client|android/ · 在样例时间线接入选图与时间读取|
 |B|feature/memory-agent|memory/ · OCR 证据与纠错，维护 contracts/|
 |C|feature/route-creative|routes/、creative/ · 路段耗时、朋友攻略和 Zine|
-|D|feature/video|video/ · 前期核对分镜样例，后期负责成片与比赛视频|
+|D|feature/video|[competition/](competition/README.md) · 比赛产品发布与演示片，5–7 分钟|
 
 ## 运行
 
@@ -24,3 +24,4 @@
 [联调协议](contracts/README.md) · [四人分工](docs/三人Agent协作开发说明.md#四人协作扩展方案) · [产品目标](docs/产品与开发方案-v6.0.md) · [调研原文](research/travel_memory_research.html)
 
 分支和目录以本页为准。prototype/ 和旧交互规格仅供设计参考。
+
