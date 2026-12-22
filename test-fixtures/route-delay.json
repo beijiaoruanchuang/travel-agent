@@ -1,0 +1,21 @@
+{
+  "source": "fixture",
+  "plan": {
+    "version": 1, "tripId": "synthetic-delay", "baseRevision": 0,
+    "departure": "2026-12-19T16:00+08:00", "deadline": "2026-12-19T17:30+08:00",
+    "buffer": 10, "mode": "walk", "origin": "manual", "budgetFen": null,
+    "completed": [], "order": ["B","C","station"],
+    "stops": [
+      {"stopId":"B","place":"起点 B","source":"fixture"},
+      {"stopId":"C","place":"体验 C","source":"fixture","stay":30,"queue":0,"feeFen":null,"openingKnown":false,"locked":false},
+      {"stopId":"station","place":"车站","source":"fixture","stay":0,"queue":0,"feeFen":0,"openingKnown":true,"locked":true}
+    ]
+  },
+  "delay": {"stopId":"C","queue":40},
+  "queriedAt":"2026-12-19T16:00+08:00",
+  "legs":[
+    {"from":"B","to":"C","mode":"walk","minutes":15,"meters":900,"feeFen":0},
+    {"from":"C","to":"station","mode":"walk","minutes":25,"meters":1500,"feeFen":0},
+    {"from":"B","to":"station","mode":"walk","minutes":35,"meters":2100,"feeFen":0}
+  ]
+}
