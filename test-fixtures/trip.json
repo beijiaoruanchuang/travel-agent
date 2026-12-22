@@ -1,0 +1,9 @@
+{
+  "version": 1, "tripId": "demo", "city": "杭州",
+  "assets": ["photo1", "note2", "photo3"],
+  "episodes": [
+    {"episodeId":"e1","place":"湖边书屋","status":"visited","assetId":"photo1","share":true,"tip":"傍晚窗边光线很好","privateNote":"陪朋友去"},
+    {"episodeId":"e2","place":"桥头茶室","status":"planned","assetId":"note2","share":false},
+    {"episodeId":"e3","place":"运河步道","status":"visited","assetId":"photo3","share":false}
+  ]
+}

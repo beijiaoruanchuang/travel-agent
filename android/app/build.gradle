@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' version '8.6.1' }
+
+android {
+    namespace 'com.no1.tushiji'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.no1.tushiji'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1-dev'
+    }
+    buildTypes { debug { applicationIdSuffix '.dev' } }
+    sourceSets.debug.assets.srcDir '../../test-fixtures'
+}

@@ -1,17 +1,26 @@
-# 途拾记 Tushiji
+# 途拾记 · Travel Agent
 
-记忆驱动的个人出行 Agent。项目从出行灵感收集开始，把图片、截图、语音、票据、位置和行程资料重建为可校验的经历，再生成可编辑路线与朋友圈、小红书、短视频、Zine 等创作成果。
+从日常灵感和历史素材重建可核对的经历，用于下次出行和创作。
 
-## 当前仓库内容
+## 开始协作
 
-- `docs/` 产品方案、Agent 交互规格、三人协作说明和创作可行性评审
-- `research/` 旅行记忆产品调研资料
-- `prototype/` 可在浏览器打开的交互与 Zine 原型
+克隆后执行 `git switch feature/client`，替换为本人分支。日常从 develop 合入更新，提交 PR 到 develop，联调通过后统一向 main 提交 PR。
 
-## 安全说明
+|成员|分支|目录与首个任务|
+|---|---|---|
+|A|feature/client|android/ · 在样例时间线接入选图与时间读取|
+|B|feature/memory-agent|memory/ · OCR 证据与纠错，维护 contracts/|
+|C|feature/route-creative|routes/、creative/ · 路段耗时、朋友攻略和 Zine|
+|D|feature/video|video/ · 前期核对分镜样例，后期负责成片与比赛视频|
 
-仓库不包含真实用户媒体、密钥、签名文件、OPPO 账号、地图服务凭据或未授权的竞品素材。运行本地服务时请使用环境变量和 `config.example` 文件。
+## 运行
 
-## 开发约定
+- Python 3.12，无第三方依赖。根目录运行 `python -m unittest discover -s tests -v`。
+- Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
+- 当前 Android 读取本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数。尚未接通客户端和服务，未接实际模型、地图或视频渲染。
 
-先阅读 `docs/三人Agent协作开发说明.md`。功能合并前需要提供输入、输出、失败回退和验收样例。
+## 阅读顺序
+
+[联调协议](contracts/README.md) · [四人分工](docs/三人Agent协作开发说明.md#四人协作扩展方案) · [产品目标](docs/产品与开发方案-v6.0.md) · [调研原文](research/travel_memory_research.html)
+
+分支和目录以本页为准。prototype/ 和旧交互规格仅供设计参考。

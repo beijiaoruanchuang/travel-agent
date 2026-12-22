@@ -18,3 +18,12 @@ real-media/
 .vscode/
 .idea/
 .DS_Store
+
+.gradle/
+build/
+__pycache__/
+*.pyc
+.venv/
+*.pem
+*.key
+outputs/
