@@ -1295,6 +1295,7 @@ class ComposeTests(unittest.TestCase):
             },
         )
         work = friends["data"]["work"]
+        self.assertNotIn('"assetId"', json.dumps(work["pages"]))
         page_episodes = [eid for page in work["pages"] for eid in page["episodeIds"]]
         self.assertEqual(page_episodes, [ids1["episode"]])
         serialized = json.dumps(work, ensure_ascii=False)
@@ -1315,6 +1316,7 @@ class ComposeTests(unittest.TestCase):
             },
         )
         private_work = private["data"]["work"]
+        self.assertIn('"assetId"', json.dumps(private_work["pages"]))
         private_text = json.dumps(private_work, ensure_ascii=False)
         self.assertIn("陪朋友去", private_text)
         self.assertIn("私密手记二", private_text)
@@ -1405,6 +1407,27 @@ class ContractTests(unittest.TestCase):
             guide(visits(service.snapshot("demo", owner="u-demo"))),
             [{"place": "湖边书屋", "tip": "傍晚窗边光线很好"}],
         )
+
+
+class BoundaryTests(unittest.TestCase):
+    def test_concurrent_retry(self):
+        from concurrent.futures import ThreadPoolExecutor
+        service = make_service()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: capture(service, "retry", 0), range(16)))
+        self.assertTrue(all(item == results[0] for item in results))
+        self.assertEqual(service.revision, 1)
+
+    def test_public_zine_deduplicates_and_excludes_evidence(self):
+        service = make_service()
+        episode = seed_visited(service)["episode"]
+        work = service.execute("compose", {
+            "operationId": "public", "baseRevision": service.revision,
+            "owner": "u", "tripId": "demo", "audience": "public",
+            "format": "zine", "episodeIds": [episode, episode]
+        })["data"]["work"]
+        self.assertEqual(len(work["pages"]), 1)
+        self.assertNotIn('"assetId"', json.dumps(work["pages"]))
 
 
 if __name__ == "__main__":

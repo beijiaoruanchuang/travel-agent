@@ -13,3 +13,5 @@
 本次为增量协议：既有 v1 `trip.json` 字段与消费方（`memory.visits`、`routes.remaining_minutes`、`creative.guide`、`video.storyboard`）不变，`AgentService.snapshot()` 可还原 v1 形状。完整字段、命令与失败行为见 [Agent API v1](agent-api-v1.md)，合成样例见 [agent-week1.json](../test-fixtures/agent-week1.json)。
 
 当前未接入真实 OCR/模型/网络/持久化、Android 收件箱（A）、路线与行程写入（C）、正式排版渲染与导出（C）。`suggest`/`revisePlan` 的 route/budget 返回 unknown，`compose` 仅生成占位页且导出返回 `not_connected`。
+
+纯文字经历的 assetId 允许显式为 null，保留在已确认经历中，分镜跳过无图项。非空 ID 必须引用 assets。对外 Zine 只展示获授权的地点和推荐语，不附原始证据图片。重复选择同一经历时保留首次位置。
