@@ -17,11 +17,11 @@
 
 - Python 3.12，无第三方依赖。根目录运行 `python -m unittest discover -s tests -v`。
 - Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
-- 当前 Android 读取本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数。尚未接通客户端和服务，未接实际模型、地图或视频渲染。
+- 当前 Android 读取本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数；`memory/` 另提供 B 第 1 周的数据模型与 9 个内存假接口（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）。尚未接通客户端持久化、真实 OCR/模型、地图路线或正式排版渲染，`compose` 仅占位页、导出未连接；详见 [memory/README.md](memory/README.md) 与 [Agent API](contracts/agent-api-v1.md)。
 
 ## 阅读顺序
 
-[联调协议](contracts/README.md) · [四人分工](docs/三人Agent协作开发说明.md#四人协作扩展方案) · [产品目标](docs/产品与开发方案-v6.0.md) · [调研原文](research/travel_memory_research.html)
+[联调协议](contracts/README.md) · [Agent API](contracts/agent-api-v1.md) · [四人分工](docs/三人Agent协作开发说明.md#四人协作扩展方案) · [产品目标](docs/产品与开发方案-v6.0.md) · [调研原文](research/travel_memory_research.html)
 
 分支和目录以本页为准。prototype/ 和旧交互规格仅供设计参考。
 
