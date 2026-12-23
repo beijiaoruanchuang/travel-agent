@@ -60,3 +60,9 @@ fetch 后远端不变。python -m unittest discover -s tests -v 通过 43/43，�
 2026-12-23 北京时间 10:38。python -X utf8 -m routes.check_beijing 真实请求高德 v5 地点检索与步行路径，三处西城区 POI 匹配，两段均成功。首次检索烟袋斜街存在道路名与特色商业街两项，按商业街筛选。商业街标记点至广福观仅 9 米，不能代替街口距离或计两次完整停留。广福观至银锭桥 157 米。模块按段向上取整为 1、3 分钟。仅为地图估算，未现场计时。未存坐标、原始响应或密钥。入口支持隐藏输入或进程环境 AMAP_WEB_KEY。聊天中提供的 Key 建议轮换，后续使用新 Key。
 
 python -m unittest discover -s tests -v 离线 52/52，含 tests/test_check_beijing.py 两项回归。无后台任务，未推送。下一步确认实际集合入口、验证步行与停留时间，再接 A 的地图和版本事务。P0-3 未整体验收。
+
+## 第六轮 · feature/route-creative · 860ebc5
+
+远端无变化。2026-12-23 14:47 北京时间真实调用 python -X utf8 -m routes.check_beijing --preview，12/12 匹配，5 段步行成功。万宁桥至银锭桥直达 7 分钟。固定题字目标，广福观 9 分钟，模拟确认文创后改为荷花市场 25 分钟。按 60 分钟窗口、15 分钟停留、零排队、10 分钟缓冲，分别余 26、10 分钟。开放、费用、实际入口未核实。随后添加 JSON 输出分流、差值字段和绕路上限，仅离线回归。python -m unittest discover -s tests -v 通过 59/59。见 [北京说明](C-beijing.md)、routes/beijing_preview.py 和 tests/test_beijing_preview.py。
+
+无后台任务，未推送，保留原换行符差异。未实勘、未接 B 实际偏好和 A 真机，未构建 APK。P0-3 未整体验收。下一步核实入口与现场可用性，推进私人小册和朋友攻略。切勿把合成偏好当作真实用户验证。
