@@ -12,6 +12,7 @@ from math import cos, hypot, radians
 from .amap import AmapWalking
 from .beijing_preview import WalkingSnapshot
 from .check_beijing import locate
+from .experience_graph import GRAPH
 from .place_search import SearchError, search_page, text
 from .placement import travel
 from .planner import evaluate
@@ -24,7 +25,7 @@ def distance(a, b):
     return hypot((a["lon"] - b["lon"]) * cos(radians(a["lat"])), a["lat"] - b["lat"])
 
 
-def shortlist(rows, anchors, categories, *, hours_date=None):
+def shortlist(rows, anchors, categories, *, hours_date=None, holds=None):
     if not 1 <= len(categories) <= 2:
         raise ValueError("expected one or two categories")
     groups = {tag: [] for tag in categories}
@@ -50,8 +51,13 @@ def shortlist(rows, anchors, categories, *, hours_date=None):
         seen.add(pid)
         business = row.get("business")
         hours = text(business.get("opentime_today")) if isinstance(business, dict) else None
-        item = dict(place=name, address=text(row.get("address")), kind=kind,
+        item = dict(place=name, address=text(row.get("address")), district=text(row.get("adname")), kind=kind,
                     point=point, hours=hours, hoursDate=hours_date, providerId=pid)
+        hold = GRAPH.lookup(item, datetime.now(timezone.utc).date())["hold"]
+        if hold:
+            if holds is not None:
+                holds.append(dict(place=name, reason="category_review", sources=hold))
+            continue
         groups[kind].append((cost, pid, item))
     return {"poi-" + pid: item for group in groups.values()
             for _, pid, item in sorted(group)[:2]}
@@ -61,8 +67,11 @@ def business_window(item, start):
     """Only use unambiguous, dated single intervals as advisory constraints."""
     if item.get("hoursDate") != start.date().isoformat():
         return {}
+    intervals = set((item.get("hours") or "").split())
+    if len(intervals) != 1:
+        return {}
     match = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)",
-                         item.get("hours") or "")
+                         intervals.pop())
     if not match:
         return {}
     h1, m1, h2, m2 = map(int, match.groups())
@@ -73,7 +82,7 @@ def business_window(item, start):
     return dict(opensAt=opens.isoformat(), closesAt=closes.isoformat())
 
 
-def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, buffer):
+def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, buffer, graph=GRAPH):
     """Try all single visits and both orders of cross-category pairs."""
     cap = context.get("maxDetour")
     if cap is not None:
@@ -81,6 +90,7 @@ def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, 
     stops = [{"stopId": "start"}, {"stopId": "end", "stay": 0, "queue": 0,
                                   "locked": True, "openingKnown": False, "feeFen": None}]
     start = instant(context["at"])
+    items = {k: item for k, item in items.items() if not graph.lookup(item, start.date())["hold"]}
     stops.extend(dict(stopId=k, stay=natural(stay), queue=0, locked=False,
                       openingKnown=False, feeFen=None, **business_window(item, start))
                  for k, item in items.items())
@@ -111,16 +121,24 @@ def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, 
             trial["reason"] = "detour_limit"
             continue
         token = f"option-{index:02}"
-        routes[token] = route, keys
+        evidence = {k: graph.lookup(items[k], instant(t["departure"]).date())["evidence"]
+                    for k, t in zip(keys, route["timeline"])}
+        routes[token] = route, keys, evidence
+        features = [items[k]["kind"] for k in keys]
+        features.extend(e["feature"] for group in evidence.values() for e in group)
         pool.append(dict(candidateId=token, place=" → ".join(items[k]["place"] for k in keys),
-                         sourceIds=list(keys), features=[items[k]["kind"] for k in keys],
+                         sourceIds=list(keys), features=features,
                          intentIds=[], detour=extra, constraints="unknown"))
     pick = recommend(context, pool, hypotheses, bindings)["suggestion"]
     if not pick:
         return dict(out, reason="no_eligible_option")
-    route, keys = routes[pick["candidateId"]]
-    visits = [{field: items[k].get(field) for field in ("place", "address", "hours", "kind")}
-              for k in keys]
+    route, keys, evidence = routes[pick["candidateId"]]
+    relevant = set(pick["goals"]) | {p["feature"] for p in pick["preferences"]}
+    visits = []
+    for k in keys:
+        visit = {field: items[k].get(field) for field in ("place", "address", "hours", "kind")}
+        visit["evidence"] = [e for e in evidence[k] if e["feature"] in relevant]
+        visits.append(visit)
     out["suggestion"] = dict(pick, visits=visits, route=route,
                              verify=["entrance", "opening", "fees", "queue"])
     return out
@@ -146,7 +164,8 @@ def demo(key):
     categories = {"bookstore": {"书店"}, "cafe": {"咖啡厅", "咖啡馆", "咖啡店"}}
     now = datetime.now(local).replace(second=0, microsecond=0)
     hours_date = lookup_day.isoformat() if now.date() == lookup_day else None
-    items = shortlist(rows, anchors, categories, hours_date=hours_date)
+    holds = []
+    items = shortlist(rows, anchors, categories, hours_date=hours_date, holds=holds)
     points = {**anchors, **{k: v["point"] for k, v in items.items()}}
     snapshot = WalkingSnapshot(AmapWalking(points, key), limit=17)
     ctx = dict(owner="demo", tripId="walk-demo", at=now.isoformat(), companions="solo",
@@ -155,7 +174,7 @@ def demo(key):
                       stay=20, buffer=10)
     return dict(result, scenario="synthetic timing and goals", anchors=["万宁桥", "银锭桥"],
                 searchRows=len(rows), searchErrors=errors, shortlisted=len(items),
-                walkingQueries=len(snapshot.rows))
+                walkingQueries=len(snapshot.rows), needsReview=holds)
 
 
 if __name__ == "__main__":

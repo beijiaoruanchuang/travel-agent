@@ -92,3 +92,7 @@ class CityWalk(unittest.TestCase):
                           [dict(ref, feature="cafe", label="咖啡")],
                           deadline="2026-12-23T12:30+08:00", stay=10, buffer=5)
         self.assertEqual(result["suggestion"]["place"], "B")
+
+    def test_duplicate_hours(self):
+        self.items["a"].update(hoursDate="2026-12-23", hours="08:00-12:14 08:00-12:14")
+        self.assertEqual(self.preview()["trials"][0]["reason"], "closing")
