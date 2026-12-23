@@ -48,3 +48,9 @@ Python 3.12.0 全部 19 项通过，原有 6 项，新增查询 2、计划 6、�
 fetch 后远端不变。python -m unittest discover -s tests -v 通过 43/43，新增 tests/test_placement.py 9 项和 tests/test_amap.py 4 项。python -m routes.placement 输出 [候选样例](../test-fixtures/route-placement.json) 的 JSON。35 分钟直达，书店和长廊各停 20 分钟，交通分别新增 4 和 9 分钟，含缓冲余 21 和 16 分钟。确认窗光后选择长廊。均为合成。见 routes/placement.py、routes/replan.py、routes/amap.py 和 contracts/route-v1.md。
 
 完成插入、替换、固定快照采纳撤销。当前进程未发现高德密钥，仅模拟 HTTP 响应，未发起真实路线请求。未跑 APK、实勘、跨端联调，P0-3 仍未通过。无后台任务，未推送。下一步确认实勘街区，核验 12–20 项地点体验来源，使用获授权的 Web 服务 Key 和坐标逐段实测。真实服务接入前需限制请求数量并与 A 对齐快照有效期、重新确认与事务。保留此前 5 项仅换行符差异。
+
+## 第四轮 · 北京 · feature/route-creative · 8efff5e
+
+用户选北京，C 暂选什刹海—钟鼓楼。fetch 后远端不变。routes/beijing.json 收录 12 个公开资料候选，7 个来源，未实勘。routes/experiences.py 支持资料检索与本人分时收藏找回。python -X utf8 -m routes.experiences 返回广福观和四项待核信息。python -m unittest discover -s tests -v 通过 50/50，新增 tests/test_experiences.py 7 项。收藏为合成测试，未接 B 或 A。未跑 APK、真实地图或现场验证，P0-3 保持未通过。无后台任务，未推送，原 5 项换行符差异保留。
+
+下一步按 [北京实勘单](C-beijing.md) 先核对烟袋斜街、广福观、银锭桥入口及重复停留问题，再用授权坐标与高德 Web 服务密钥做逐段对照。与 A、B 复核收藏授权刷新、手动选站和提示忽略。
