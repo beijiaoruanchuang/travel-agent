@@ -51,3 +51,5 @@ ConvertTo-SecureString $env:QIANFAN_API_KEY -AsPlainText -Force | ConvertFrom-Se
 ~~~
 
 脚本退出时恢复原进程变量。missing_key 表示当前进程没有配置，unavailable 表示网络、鉴权或响应异常，empty 表示无网页结果，no_match 表示有网页但未检出同句线索，review_required 表示有待核实线索。后两者的 referenceCount 为接口返回的参考记录总数。摘要不自动成为推荐证据。
+
+交互终端也可运行 python -X utf8 -m routes.web_evidence --prompt 北京市 广福观 进行单次隐藏输入，不保存 Key。若标题包含地点名，允许摘要中的体验词成为待核线索；否则要求同句出现。结果可能有同名、否定或历史活动，仍须复核。

@@ -1,4 +1,5 @@
 """Public-source probes and a credential-optional search adapter. No raw page storage."""
+import getpass
 import json
 import os
 import re
@@ -9,7 +10,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 SOURCES = json.loads(Path(__file__).with_name("experience_sources.json").read_text(encoding="utf-8"))
-FEATURES = {"窗边自然光": "window_light", "落地窗": "window", "文创展销": "craft",
+FEATURES = {"窗边自然光": "window_light", "落地窗": "window", "文创": "craft",
+            "山门": "architecture", "古建筑": "architecture", "大殿": "architecture",
+            "展览": "exhibition", "文化展": "exhibition", "展陈": "exhibition",
+            "匾额": "lettering", "题字": "lettering", "石刻": "carving",
             "石门额": "lettering", "住宿服务": "lodging", "闭馆": "closure"}
 
 
@@ -87,7 +91,11 @@ def search_public(city, place, token):
         url = ref.get("url")
         if not isinstance(url, str) or not re.fullmatch(r"https://[\w.-]+/[^\s]*", url):
             continue
-        matches = extract(place, str(ref.get("title", "")) + "\n" + str(ref.get("snippet", "")))
+        title, snippet = str(ref.get("title") or ""), str(ref.get("snippet") or "")
+        matches = extract(place, title + "\n" + snippet)
+        if place in title:
+            matches = sorted(set(matches) | {feature for word, feature in FEATURES.items()
+                                             if word in snippet})
         if matches:
             leads.append(dict(url=url, features=matches, date=ref.get("date")))
     status = "review_required" if leads else "no_match" if refs else "empty"
@@ -97,6 +105,8 @@ def search_public(city, place, token):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--probe"]:
         result = [probe(s) for s in SOURCES]
+    elif sys.argv[1:2] == ["--prompt"] and len(sys.argv) == 4 and sys.stdin.isatty():
+        result = search_public(*sys.argv[2:], getpass.getpass("Qianfan API key: "))
     elif len(sys.argv) == 3:
         result = search_public(*sys.argv[1:], os.getenv("QIANFAN_API_KEY"))
     else:

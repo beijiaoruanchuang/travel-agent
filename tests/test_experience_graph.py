@@ -101,3 +101,14 @@ class EvidenceTests(unittest.TestCase):
         conn.return_value.getresponse.return_value.status = 403
         result = search_public("北京", "同名店", "fixture")
         self.assertEqual(result, {"status": "unavailable", "reason": "http_403", "leads": []})
+
+    @patch("routes.web_evidence.request")
+    def test_title_and_snippet_are_only_leads(self, request):
+        request.return_value = json.dumps({"references": [
+            {"title": "广福观", "snippet": "山门与文化展", "url": "https://example.invalid/a"},
+            {"title": "其他地点", "snippet": "展览", "url": "https://example.invalid/b"}]})
+        result = search_public("北京市", "广福观", "fixture")
+        self.assertEqual(result["status"], "review_required")
+        self.assertEqual(result["referenceCount"], 2)
+        self.assertEqual(len(result["leads"]), 1)
+        self.assertEqual(result["leads"][0]["features"], ["architecture", "exhibition"])
