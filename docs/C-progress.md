@@ -66,3 +66,7 @@ python -m unittest discover -s tests -v 离线 52/52，含 tests/test_check_beij
 远端无变化。2026-12-23 14:47 北京时间真实调用 python -X utf8 -m routes.check_beijing --preview，12/12 匹配，5 段步行成功。万宁桥至银锭桥直达 7 分钟。固定题字目标，广福观 9 分钟，模拟确认文创后改为荷花市场 25 分钟。按 60 分钟窗口、15 分钟停留、零排队、10 分钟缓冲，分别余 26、10 分钟。开放、费用、实际入口未核实。随后添加 JSON 输出分流、差值字段和绕路上限，仅离线回归。python -m unittest discover -s tests -v 通过 59/59。见 [北京说明](C-beijing.md)、routes/beijing_preview.py 和 tests/test_beijing_preview.py。
 
 无后台任务，未推送，保留原换行符差异。未实勘、未接 B 实际偏好和 A 真机，未构建 APK。P0-3 未整体验收。下一步核实入口与现场可用性，推进私人小册和朋友攻略。切勿把合成偏好当作真实用户验证。
+
+## 第七轮 · 城市检索 · feature/route-creative · 1e5c093
+
+python -X utf8 -m routes.place_search 北京市 书店 --size 25 --summary 实查首屏 25 项，今日及周营业时间和评分各 25 个非空字段，人均消费 0 个非空字段。无持久化。python -m unittest discover -s tests -v 离线 63/63。见 [地点扩展方案](C-place-sources.md)。当前仅高德按需搜索，12 项体验库仍独立。下一步把候选消歧、证据核验和少量路线试算串起来。未接 Google、网页搜索 API、图谱或 Android。未推送，无后台任务。原 6 项仅换行差异保留。
