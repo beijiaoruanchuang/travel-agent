@@ -6,29 +6,18 @@ import sys
 import time
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
-from http.client import HTTPSConnection, HTTPException
-from urllib.parse import urlencode
+from http.client import HTTPException
+from .place_search import SearchError, search_page
 
 from .amap import AmapWalking
 
 
 def search(name, key):
-    conn = HTTPSConnection("restapi.amap.com", timeout=8)
     try:
-        params = {"key": key, "keywords": name, "region": "北京市",
-                  "city_limit": "true", "page_size": 10}
-        conn.request("GET", "/v5/place/text?" + urlencode(params))
-        response = conn.getresponse()
-        if response.status != 200:
-            raise ValueError("HTTP_ERROR")
-        data = json.loads(response.read(1_000_000))
-    finally:
-        conn.close()
-    if data["status"] != "1":
-        code = str(data.get("infocode", ""))
-        print("POI_ERROR", code if code.isdecimal() else "unknown")
+        return search_page("北京市", name, key, details=False)
+    except SearchError as error:
+        print("POI_ERROR", error, file=sys.stderr)
         return None
-    return data["pois"]
 
 
 ALIASES = {"北京鼓楼": "鼓楼", "北京钟楼": "钟楼", "郭沫若纪念馆": "郭沫若故居",

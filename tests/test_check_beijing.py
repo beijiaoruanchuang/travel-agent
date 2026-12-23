@@ -7,7 +7,7 @@ from unittest.mock import patch
 from routes.check_beijing import locate
 
 
-@patch("routes.check_beijing.HTTPSConnection")
+@patch("routes.place_search.HTTPSConnection")
 class CheckBeijing(unittest.TestCase):
     def lookup(self, conn, rows):
         response = conn.return_value.getresponse.return_value
