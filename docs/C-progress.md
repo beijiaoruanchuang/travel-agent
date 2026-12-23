@@ -82,3 +82,7 @@ fetch 后远端无变化。python -X utf8 -m routes.city_walk 于 2026-12-23 北
 fetch 后远端不变。python -X utf8 -m routes.web_evidence --probe 三页直连两页匹配，鲁迅书店为历史资料、广福观为建筑看点。西城区同名住宿条目来自网页搜索，直连失败，不能证明当前业态。python -X utf8 -m routes.city_walk 于 2026-12-23 15:58 复测，50 条原始结果、4 项入围、17 次步行查询。上轮北京荷田书苑书店类别需复核，本轮实际触发 category_review。改选新华书店地安门店和瑞幸咖啡什刹海新地佰店，地图估算步行 13 分钟，按演示停留与缓冲余 27 分钟。此后补重复时段去重，仅离线测试。python -m unittest discover -s tests -v 通过 81/81。
 
 见 [接口说明](C-place-sources.md)、routes/experience_graph.py、routes/web_evidence.py。千帆适配器缺 QIANFAN_API_KEY，仅模拟响应测试；摘要只提取线索，不参与打分。未实勘、未接 B 实际偏好和 Android。未推送，无后台任务，原五项换行差异保留。下一步验证千帆真实返回、扩充分店证据、复核营业信息和来源失效，继续私人小册。
+
+## 第十轮 · 千帆联调 · feature/route-creative · f5f39aa / 2539a74
+
+已 fetch，远端不变。python -X utf8 -m routes.web_evidence --prompt 北京市 广福观 隐藏输入真实调用两次。首次返回 20 条、0 线索。扩充建筑与展览规则后复测 20 条、7 条待核线索，含西城区政府域名。两次独立搜索不能视为固定样本对照。未自动写入图谱或用于评分。用户原终端变量未继承，未持久化 Key，建议轮换。参见 docs/C-place-sources.md。python -m unittest discover -s tests -v 离线 84/84。无后台任务，未推送，未改 Android。下一步做来源去重、同名实体与时效复核，再按授权连接路线发现。未验证本机加密文件实际解密流程。
