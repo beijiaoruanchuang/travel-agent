@@ -4,6 +4,7 @@ from copy import deepcopy
 from .planner import evaluate
 from .providers import natural
 from .identifiers import ids
+from .placement import place
 
 
 def propose(plan, provider):
@@ -44,14 +45,23 @@ def propose(plan, provider):
 class RouteSession:
     """One trip, one writer, in memory. Never writes episodes or user preferences."""
 
-    def __init__(self, plan, provider):
+    def __init__(self, plan, provider, *, placement_inputs=None):
         self._plan = deepcopy(plan)
         self._provider = provider
         self._receipts = {}
         self._undo = []
+        self._inputs = deepcopy(placement_inputs)
 
     def preview(self):
         return propose(self._plan, self._provider)
+
+    def preview_edit(self, replace=None):
+        if self._inputs is None:
+            raise ValueError("MISSING_CANDIDATES")
+        unavailable = set(self._plan["order"] + self._plan["completed"])
+        inputs = dict(self._inputs)
+        inputs["candidates"] = [c for c in inputs["candidates"] if c["stopId"] not in unavailable]
+        return place(self._plan, self._provider, **inputs, replace=replace)
 
     def _apply(self, operation_id, revision, command, change):
         if not isinstance(operation_id, str) or not operation_id.strip():
@@ -84,7 +94,13 @@ class RouteSession:
 
     def adopt(self, operation_id, proposal):
         def update(plan, history):
-            if not proposal["candidate"] or proposal != self.preview():
+            if self._provider.source != "fixture":
+                raise ValueError("PREVIEW_ONLY")
+            if not proposal["candidate"]:
+                raise ValueError("INVALID_PROPOSAL")
+            expected = (self.preview_edit(proposal["candidate"]["replace"])
+                        if "trials" in proposal else self.preview())
+            if proposal != expected:
                 raise ValueError("INVALID_PROPOSAL")
             history.append((operation_id, plan["order"]))
             plan["order"] = list(proposal["candidate"]["after"]["order"])
