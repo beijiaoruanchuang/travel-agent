@@ -86,3 +86,9 @@ fetch 后远端不变。python -X utf8 -m routes.web_evidence --probe 三页直�
 ## 第十轮 · 千帆联调 · feature/route-creative · f5f39aa / 2539a74
 
 已 fetch，远端不变。python -X utf8 -m routes.web_evidence --prompt 北京市 广福观 隐藏输入真实调用两次。首次返回 20 条、0 线索。扩充建筑与展览规则后复测 20 条、7 条待核线索，含西城区政府域名。两次独立搜索不能视为固定样本对照。未自动写入图谱或用于评分。用户原终端变量未继承，未持久化 Key，建议轮换。参见 docs/C-place-sources.md。python -m unittest discover -s tests -v 离线 84/84。无后台任务，未推送，未改 Android。下一步做来源去重、同名实体与时效复核，再按授权连接路线发现。未验证本机加密文件实际解密流程。
+
+## 第十一轮 · 高德与千帆联调 · feature/route-creative · 249d49d
+
+已 fetch，远端不变。python -X utf8 -m routes.city_walk --quick --tomorrow --web 真实返回 50 条原始结果，入围 2 家，7 次步行，2 次网页检索。模拟 2026-12-24 14:00 至 15:30，从万宁桥经新华书店地安门店、瑞幸咖啡什刹海新地佰店至银锭桥。按每站 20 分钟、零排队、缓冲 10 分钟，估算步行 13 分钟、余 27 分钟。首次两店各 20 条未匹配。调整店名写法与链接筛查后另用 2 次千帆复测各 20 条，前者 2 条仅名称匹配，后者 0 条。均无地址佐证，不写入图谱。独立请求不作为固定样本前后对照。之后仅离线回归状态命名和跨日营业字段隐藏。
+
+python -m unittest discover -s tests -v 通过 92/92。见 [联调说明](C-place-sources.md)、routes/source_review.py、tests/test_source_review.py。未实勘、未接 Android 或 B 实际记忆、未验证移动端速度。未推送，无后台任务。其余 8 项原有换行差异保留。下一步补充分店官方来源及人工复核，推进私人小册。
