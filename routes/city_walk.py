@@ -1,0 +1,171 @@
+"""On-demand walking previews with one or two category stops, no POI persistence."""
+import getpass
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from itertools import permutations
+from math import cos, hypot, radians
+
+from .amap import AmapWalking
+from .beijing_preview import WalkingSnapshot
+from .check_beijing import locate
+from .place_search import SearchError, search_page, text
+from .placement import travel
+from .planner import evaluate
+from .providers import instant, natural
+from .recommend import recommend
+
+
+def distance(a, b):
+    """Angular proxy for shortlisting only, never a travel estimate."""
+    return hypot((a["lon"] - b["lon"]) * cos(radians(a["lat"])), a["lat"] - b["lat"])
+
+
+def shortlist(rows, anchors, categories, *, hours_date=None):
+    if not 1 <= len(categories) <= 2:
+        raise ValueError("expected one or two categories")
+    groups = {tag: [] for tag in categories}
+    seen = set()
+    for row in rows:
+        pid, name = text(row.get("id")), text(row.get("name"))
+        tags = (text(row.get("type")) or "").split(";")
+        kind = next((k for k, labels in categories.items() if set(tags).intersection(labels)), None)
+        if not pid or pid in seen or not name or not kind:
+            continue
+        if any(label in name for label in ("暂停营业", "已关闭", "不对外开放", "停业装修")):
+            continue
+        try:
+            lon, lat = map(float, row["location"].split(","))
+        except (AttributeError, KeyError, ValueError):
+            continue
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            continue
+        point = dict(lon=lon, lat=lat, crs="GCJ-02")
+        cost = sum(distance(point, a) for a in anchors.values())
+        if cost > 0.06:
+            continue
+        seen.add(pid)
+        business = row.get("business")
+        hours = text(business.get("opentime_today")) if isinstance(business, dict) else None
+        item = dict(place=name, address=text(row.get("address")), kind=kind,
+                    point=point, hours=hours, hoursDate=hours_date, providerId=pid)
+        groups[kind].append((cost, pid, item))
+    return {"poi-" + pid: item for group in groups.values()
+            for _, pid, item in sorted(group)[:2]}
+
+
+def business_window(item, start):
+    """Only use unambiguous, dated single intervals as advisory constraints."""
+    if item.get("hoursDate") != start.date().isoformat():
+        return {}
+    match = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)",
+                         item.get("hours") or "")
+    if not match:
+        return {}
+    h1, m1, h2, m2 = map(int, match.groups())
+    opens = start.replace(hour=h1, minute=m1)
+    closes = start.replace(hour=h2, minute=m2)
+    if closes <= opens:
+        return {}
+    return dict(opensAt=opens.isoformat(), closesAt=closes.isoformat())
+
+
+def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, buffer):
+    """Try all single visits and both orders of cross-category pairs."""
+    cap = context.get("maxDetour")
+    if cap is not None:
+        natural(cap)
+    stops = [{"stopId": "start"}, {"stopId": "end", "stay": 0, "queue": 0,
+                                  "locked": True, "openingKnown": False, "feeFen": None}]
+    start = instant(context["at"])
+    stops.extend(dict(stopId=k, stay=natural(stay), queue=0, locked=False,
+                      openingKnown=False, feeFen=None, **business_window(item, start))
+                 for k, item in items.items())
+    plan = dict(version=1, tripId=context["tripId"], baseRevision=0,
+                departure=context["at"], deadline=deadline, buffer=buffer,
+                mode="walk", origin="manual", budgetFen=context.get("budgetFen"),
+                completed=[], stops=stops, order=["start", "end"])
+    baseline = evaluate(plan, provider)
+    direct = travel(baseline)
+    out = dict(status="preview_only", source=provider.source, directMinutes=direct,
+               trials=[], suggestion=None, assumptions=dict(stay=stay, queue=0, buffer=buffer,
+                                                           departure=context["at"], deadline=deadline))
+    if direct is None or baseline["conflicts"]:
+        return dict(out, reason="missing_direct" if direct is None else "direct_conflict")
+    pool, routes = [], {}
+    orders = [(k,) for k in items]
+    orders.extend((a, b) for a, b in permutations(items, 2) if items[a]["kind"] != items[b]["kind"])
+    for index, keys in enumerate(orders):
+        route = evaluate(dict(plan, order=["start", *keys, "end"]), provider)
+        total = travel(route)
+        trial = dict(stops=list(keys), minutes=total, slack=route["slack"])
+        out["trials"].append(trial)
+        if total is None or route["conflicts"]:
+            trial["reason"] = "missing_leg" if total is None else route["conflicts"][0]["reason"]
+            continue
+        extra = max(0, total - direct)
+        if cap is not None and extra > cap:
+            trial["reason"] = "detour_limit"
+            continue
+        token = f"option-{index:02}"
+        routes[token] = route, keys
+        pool.append(dict(candidateId=token, place=" → ".join(items[k]["place"] for k in keys),
+                         sourceIds=list(keys), features=[items[k]["kind"] for k in keys],
+                         intentIds=[], detour=extra, constraints="unknown"))
+    pick = recommend(context, pool, hypotheses, bindings)["suggestion"]
+    if not pick:
+        return dict(out, reason="no_eligible_option")
+    route, keys = routes[pick["candidateId"]]
+    visits = [{field: items[k].get(field) for field in ("place", "address", "hours", "kind")}
+              for k in keys]
+    out["suggestion"] = dict(pick, visits=visits, route=route,
+                             verify=["entrance", "opening", "fees", "queue"])
+    return out
+
+
+def demo(key):
+    anchors = {}
+    for k, name in [("start", "万宁桥"), ("end", "银锭桥")]:
+        time.sleep(1.1)
+        point = locate(name, key)
+        if not point:
+            return dict(reason="unmatched_anchor", suggestion=None)
+        anchors[k] = point
+    rows, errors = [], []
+    local = timezone(timedelta(hours=8))
+    lookup_day = datetime.now(local).date()
+    for keyword in ("什刹海 书店", "什刹海 咖啡"):
+        time.sleep(1.1)
+        try:
+            rows.extend(search_page("北京市", keyword, key, size=25))
+        except SearchError as error:
+            errors.append(str(error))
+    categories = {"bookstore": {"书店"}, "cafe": {"咖啡厅", "咖啡馆", "咖啡店"}}
+    now = datetime.now(local).replace(second=0, microsecond=0)
+    hours_date = lookup_day.isoformat() if now.date() == lookup_day else None
+    items = shortlist(rows, anchors, categories, hours_date=hours_date)
+    points = {**anchors, **{k: v["point"] for k, v in items.items()}}
+    snapshot = WalkingSnapshot(AmapWalking(points, key), limit=17)
+    ctx = dict(owner="demo", tripId="walk-demo", at=now.isoformat(), companions="solo",
+               use="walk", goals=["bookstore", "cafe"], wishIds=[], maxDetour=35)
+    result = generate(snapshot, items, ctx, [], [], deadline=(now + timedelta(minutes=90)).isoformat(),
+                      stay=20, buffer=10)
+    return dict(result, scenario="synthetic timing and goals", anchors=["万宁桥", "银锭桥"],
+                searchRows=len(rows), searchErrors=errors, shortlisted=len(items),
+                walkingQueries=len(snapshot.rows))
+
+
+if __name__ == "__main__":
+    secret = os.getenv("AMAP_WEB_KEY")
+    if not secret and sys.stdin.isatty():
+        secret = getpass.getpass("AMap Web key: ")
+    if not secret:
+        sys.exit("missing key")
+    from contextlib import redirect_stdout
+    with redirect_stdout(sys.stderr):
+        result = demo(secret.strip())
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    sys.exit(0 if result["suggestion"] else 1)

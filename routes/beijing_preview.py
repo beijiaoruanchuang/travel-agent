@@ -13,15 +13,16 @@ from .recommend import recommend
 class WalkingSnapshot:
     """For current AMap walking estimates only, never traffic forecasts."""
 
-    def __init__(self, provider):
+    def __init__(self, provider, *, limit=5):
         self.provider = provider
         self.source = provider.source
         self.rows = {}
+        self.limit = natural(limit)
 
     def query(self, start, end, mode, departure):
         key = start, end, mode
         if key not in self.rows:
-            if len(self.rows) >= 5:
+            if len(self.rows) >= self.limit:
                 return {"reason": "query_limit"}
             time.sleep(1.1)
             self.rows[key] = self.provider.query(start, end, mode, departure)
