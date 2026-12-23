@@ -70,3 +70,9 @@ python -m unittest discover -s tests -v 离线 52/52，含 tests/test_check_beij
 ## 第七轮 · 城市检索 · feature/route-creative · 1e5c093
 
 python -X utf8 -m routes.place_search 北京市 书店 --size 25 --summary 实查首屏 25 项，今日及周营业时间和评分各 25 个非空字段，人均消费 0 个非空字段。无持久化。python -m unittest discover -s tests -v 离线 63/63。见 [地点扩展方案](C-place-sources.md)。当前仅高德按需搜索，12 项体验库仍独立。下一步把候选消歧、证据核验和少量路线试算串起来。未接 Google、网页搜索 API、图谱或 Android。未推送，无后台任务。原 6 项仅换行差异保留。
+
+## 第八轮 · 动态步行 · feature/route-creative · 6b9c0ff
+
+fetch 后远端无变化。python -X utf8 -m routes.city_walk 于 2026-12-23 北京时间 15:48 实查，两个关键词共 50 条原始结果，入围 4 个，17 次有向步行请求，比较 12 种顺序。万宁桥至银锭桥直达估算 7 分钟，经咖啡馆和书店共 10 分钟。演示输入为 90 分钟、每站 20 分钟、排队 0、缓冲 10 分钟、最多绕路 35 分钟，计缓冲余 30 分钟。未用真实个人偏好。实查后加同日单段营业时间约束，仅离线验证。python -m unittest discover -s tests -v 通过 73/73。见 [接口和局限](C-place-sources.md)、routes/city_walk.py、tests/test_city_walk.py。
+
+未接 A 真机、B 实际偏好、网页搜索或知识图谱，未实勘、无后台任务、未推送。P0-3 尚未整体验收。原有六项换行差异保留。下一步处理移动端延迟、引入分店级体验证据和来源时效复核。
