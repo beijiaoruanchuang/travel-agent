@@ -92,3 +92,9 @@ fetch 后远端不变。python -X utf8 -m routes.web_evidence --probe 三页直�
 已 fetch，远端不变。python -X utf8 -m routes.city_walk --quick --tomorrow --web 真实返回 50 条原始结果，入围 2 家，7 次步行，2 次网页检索。模拟 2026-12-24 14:00 至 15:30，从万宁桥经新华书店地安门店、瑞幸咖啡什刹海新地佰店至银锭桥。按每站 20 分钟、零排队、缓冲 10 分钟，估算步行 13 分钟、余 27 分钟。首次两店各 20 条未匹配。调整店名写法与链接筛查后另用 2 次千帆复测各 20 条，前者 2 条仅名称匹配，后者 0 条。均无地址佐证，不写入图谱。独立请求不作为固定样本前后对照。之后仅离线回归状态命名和跨日营业字段隐藏。
 
 python -m unittest discover -s tests -v 通过 92/92。见 [联调说明](C-place-sources.md)、routes/source_review.py、tests/test_source_review.py。未实勘、未接 Android 或 B 实际记忆、未验证移动端速度。未推送，无后台任务。其余 8 项原有换行差异保留。下一步补充分店官方来源及人工复核，推进私人小册。
+
+## 第十二轮 · 模型辅助证据理解 · feature/route-creative · e751263
+
+GitHub fetch 重试成功，分支基线无变化。python -m unittest discover -s tests -v 通过 100/100，新增 8 项离线检查，含模拟模型响应。python -X utf8 -m routes.check_opinions --model ernie-4.5-turbo-32k 真实合成输入请求返回 HTTP 401，无模型结果；此前搜索成功不能证明生成鉴权。未接入第三方评论库、真实投稿、B 记忆服务或 Android。未推送、无后台任务，其他文件原有换行差异保留。
+
+[路线对照与口碑接口](C-evidence-and-benchmark.md) 记录复现命令和待验证项。下一步核对 ModelBuilder V2 应用权限后复测否定句、时段与不同意见。与 A、B 对齐投稿授权、撤权和真机行程版本。路线先做 3–6 站加固定返程、公交与步行、现场改道实走对照。当前不能宣称与竞品持平。
