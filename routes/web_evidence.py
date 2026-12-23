@@ -64,7 +64,7 @@ def probe(source):
             "url": source["url"], "leads": extract(source["place"], content)}
 
 
-def search_public(city, place, token):
+def search_references(city, place, token):
     """Only pass a public city and public venue name. Never follow result URLs."""
     if not token:
         return {"status": "missing_key", "leads": []}
@@ -84,6 +84,14 @@ def search_public(city, place, token):
         return {"status": "unavailable", "reason": str(error), "leads": []}
     except (TypeError, ValueError, KeyError):
         return {"status": "unavailable", "reason": "invalid_response", "leads": []}
+    return {"refs": refs}
+
+
+def search_public(city, place, token):
+    result = search_references(city, place, token)
+    if "refs" not in result:
+        return result
+    refs = result["refs"]
     leads = []
     for ref in refs:
         if not isinstance(ref, dict):

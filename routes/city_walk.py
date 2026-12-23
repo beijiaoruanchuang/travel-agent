@@ -1,4 +1,5 @@
 """On-demand walking previews with one or two category stops, no POI persistence."""
+import argparse
 import getpass
 import json
 import os
@@ -18,6 +19,7 @@ from .placement import travel
 from .planner import evaluate
 from .providers import instant, natural
 from .recommend import recommend
+from .source_review import review_route
 
 
 def distance(a, b):
@@ -135,8 +137,10 @@ def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, 
     route, keys, evidence = routes[pick["candidateId"]]
     relevant = set(pick["goals"]) | {p["feature"] for p in pick["preferences"]}
     visits = []
-    for k in keys:
+    for k, stage in zip(keys, route["timeline"]):
         visit = {field: items[k].get(field) for field in ("place", "address", "hours", "kind")}
+        if items[k].get("hoursDate") != stage["arrival"][:10]:
+            visit["hours"] = None
         visit["evidence"] = [e for e in evidence[k] if e["feature"] in relevant]
         visits.append(visit)
     out["suggestion"] = dict(pick, visits=visits, route=route,
@@ -144,7 +148,7 @@ def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, 
     return out
 
 
-def demo(key):
+def demo(key, *, tomorrow=False, quick=False):
     anchors = {}
     for k, name in [("start", "万宁桥"), ("end", "银锭桥")]:
         time.sleep(1.1)
@@ -166,25 +170,44 @@ def demo(key):
     hours_date = lookup_day.isoformat() if now.date() == lookup_day else None
     holds = []
     items = shortlist(rows, anchors, categories, hours_date=hours_date, holds=holds)
+    if quick:
+        first = {}
+        for k, item in items.items():
+            first.setdefault(item["kind"], k)
+        items = {k: items[k] for k in first.values()}
+    if tomorrow:
+        now = (now + timedelta(days=1)).replace(hour=14, minute=0)
     points = {**anchors, **{k: v["point"] for k, v in items.items()}}
-    snapshot = WalkingSnapshot(AmapWalking(points, key), limit=17)
+    snapshot = WalkingSnapshot(AmapWalking(points, key), limit=7 if quick else 17)
     ctx = dict(owner="demo", tripId="walk-demo", at=now.isoformat(), companions="solo",
                use="walk", goals=["bookstore", "cafe"], wishIds=[], maxDetour=35)
     result = generate(snapshot, items, ctx, [], [], deadline=(now + timedelta(minutes=90)).isoformat(),
                       stay=20, buffer=10)
     return dict(result, scenario="synthetic timing and goals", anchors=["万宁桥", "银锭桥"],
+                hoursDate=hours_date, quick=quick,
                 searchRows=len(rows), searchErrors=errors, shortlisted=len(items),
                 walkingQueries=len(snapshot.rows), needsReview=holds)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--web", action="store_true")
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--tomorrow", action="store_true")
+    args = parser.parse_args()
     secret = os.getenv("AMAP_WEB_KEY")
     if not secret and sys.stdin.isatty():
         secret = getpass.getpass("AMap Web key: ")
     if not secret:
         sys.exit("missing key")
+    token = os.getenv("QIANFAN_API_KEY")
+    if args.web and not token and sys.stdin.isatty():
+        token = getpass.getpass("Qianfan API key: ")
     from contextlib import redirect_stdout
     with redirect_stdout(sys.stderr):
-        result = demo(secret.strip())
+        result = demo(secret.strip(), tomorrow=args.tomorrow, quick=args.quick)
+    if args.web:
+        today = datetime.now(timezone(timedelta(hours=8))).date()
+        result["webReview"] = review_route(result, "北京市", token, today)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     sys.exit(0 if result["suggestion"] else 1)
