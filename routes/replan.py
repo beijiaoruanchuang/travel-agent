@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from .planner import evaluate
 from .providers import natural
+from .identifiers import ids
 
 
 def propose(plan, provider):
@@ -12,6 +13,8 @@ def propose(plan, provider):
         return result
     stops = {s["stopId"]: s for s in plan["stops"]}
     order = plan["order"]
+    required = ids(plan.get("requiredIntentIds", []))
+    coverage = {k: ids(stops[k].get("intentIds", [])) for k in order[1:]} if required else {}
     choices = []
     for i in range(1, len(order) - 1):
         key = order[i]
@@ -19,7 +22,14 @@ def propose(plan, provider):
         if stop["locked"] or "appointment" in stop:
             result["blocked"].append({"stopId": key, "reason": "protected"})
             continue
-        after = evaluate(dict(plan, order=order[:i] + order[i+1:]), provider)
+        remaining = order[:i] + order[i+1:]
+        if required:
+            missing = required.difference(*(coverage[k] for k in remaining[1:]))
+            if missing:
+                result["blocked"].append({"stopId": key, "reason": "required_intent",
+                                          "intentIds": sorted(missing)})
+                continue
+        after = evaluate(dict(plan, order=remaining), provider)
         if after["status"] != "within_constraints":
             result["blocked"].append({"stopId": key, "reason": after["status"],
                                       "unknowns": after["unknowns"], "conflicts": after["conflicts"]})

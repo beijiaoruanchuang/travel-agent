@@ -1,0 +1,14 @@
+{
+  "source":"fixture",
+  "context":{"owner":"demo","tripId":"synthetic-delay","at":"2026-12-19T16:00+08:00",
+             "use":"photography","companions":"roommates","goals":["portrait"],"wishIds":[]},
+  "candidates":[
+    {"candidateId":"books","place":"合成书店","sourceIds":["fixture-books"],"features":["portrait","bookstore"],"intentIds":[],"detour":4,"constraints":"pass"},
+    {"candidateId":"light","place":"合成窗景长廊","sourceIds":["fixture-light"],"features":["portrait","window_light"],"intentIds":[],"detour":9,"constraints":"pass"},
+    {"candidateId":"closed","place":"合成闭馆展厅","sourceIds":["fixture-closed"],"features":["portrait","window_light"],"intentIds":[],"detour":1,"constraints":"fail"}
+  ],
+  "hypotheses":[
+    {"owner":"demo","hypothesisId":"h1","revision":2,"scope":"this_trip","tripId":"synthetic-delay","useScope":"photography","companionScope":"roommates","status":"enabled","confirmed":true,"evidenceIds":["fixture-correction"],"statement":"陪朋友去书店，我喜欢的是窗边的光"}
+  ],
+  "bindings":[{"owner":"demo","hypothesisId":"h1","revision":2,"feature":"window_light","label":"窗边自然光"}]
+}
