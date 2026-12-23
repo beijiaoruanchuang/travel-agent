@@ -35,3 +35,19 @@ shortlist 按高德 ID 合并重复项，保留同名分店。根据地点分类
 routes/experience_sources.json 为 C 维护的内部调研记录。ExperienceGraph 按店名索引分店，关联体验、特征、URL 和复核期限。正向证据需名称、区和地址匹配，reviewed 且处于复核日到到期日前，按计划离站日复查。日期是编辑复审策略，不是官方有效期。historical 只作历史线索。conflict 对同类地点暂缓推荐，不推断永久停业；解除前人工重审。北京荷田书苑同名同址的住宿服务记录和书店类别存在冲突。历史文创资料不证明鲁迅书店当前活动，广福观石门额不证明允许入内摄影。
 
 调用 routes.city_walk.generate 时，C 将有效特征与 B 提供的授权偏好匹配，按站点返回与当次推荐相关的证据。候选集生成后本地重排，不将个人记忆发给搜索商。尚未做自动语义核验、分店别名推理和长期图数据库。待 A 在私人预览中展示来源、待核原因，B 负责授权与纠正快照。
+
+### Windows 本地联调
+
+在 C 仓库根目录使用 PowerShell 7 执行以下命令。仅传公开地点和城市，禁止传用户原句。
+
+~~~powershell
+& ./routes/search-public.ps1 北京市 广福观
+~~~
+
+入口优先使用当前进程 QIANFAN_API_KEY，也可读取当前 Windows 用户加密的 .env.qianfan.dpapi（Git 已忽略）。若密钥只设置在其他窗口，在该窗口切到 C 仓库后运行以下命令可创建本地加密文件。不要提交或分享文件。
+
+~~~powershell
+ConvertTo-SecureString $env:QIANFAN_API_KEY -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -Encoding ascii -LiteralPath .env.qianfan.dpapi
+~~~
+
+脚本退出时恢复原进程变量。missing_key 表示当前进程没有配置，unavailable 表示网络、鉴权或响应异常，empty 表示无网页结果，no_match 表示有网页但未检出同句线索，review_required 表示有待核实线索。后两者的 referenceCount 为接口返回的参考记录总数。摘要不自动成为推荐证据。

@@ -20,6 +20,10 @@ def extract(place, content):
                    for word, feature in FEATURES.items() if word in line})
 
 
+class SearchFailure(Exception):
+    """Only stable error labels, never provider response bodies."""
+
+
 def request(host, path, body=None, token=None):
     conn = HTTPSConnection(host, timeout=8)
     try:
@@ -27,12 +31,16 @@ def request(host, path, body=None, token=None):
         conn.request("POST" if body else "GET", path, body, headers)
         response = conn.getresponse()
         if response.status != 200:
+            if token:
+                raise SearchFailure(f"http_{response.status}")
             return None
         raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
             return None
         return raw.decode(response.headers.get_content_charset() or "utf-8")
-    except (OSError, HTTPException, ValueError, LookupError):
+    except (OSError, HTTPException, ValueError, LookupError) as exc:
+        if token:
+            raise SearchFailure(type(exc).__name__) from None
         return None
     finally:
         conn.close()
@@ -59,13 +67,19 @@ def search_public(city, place, token):
     if not all(isinstance(x, str) and 0 < len(x.strip()) <= 60 for x in (city, place)):
         raise ValueError("invalid public query")
     body = json.dumps({"messages": [{"role": "user", "content": f"{city} {place} 特色体验 开放公告"}]}).encode()
-    raw = request("qianfan.baidubce.com", "/v2/ai_search/web_search", body, token)
     try:
-        refs = json.loads(raw or "{}")["references"]
+        raw = request("qianfan.baidubce.com", "/v2/ai_search/web_search", body, token.strip())
+        payload = json.loads(raw or "{}")
+        if isinstance(payload, dict) and payload.get("error_code"):
+            code = str(payload["error_code"])
+            raise SearchFailure(code if code.isdecimal() and len(code) <= 10 else "provider_error")
+        refs = payload["references"]
         if not isinstance(refs, list):
             raise ValueError
+    except SearchFailure as error:
+        return {"status": "unavailable", "reason": str(error), "leads": []}
     except (TypeError, ValueError, KeyError):
-        return {"status": "unavailable", "leads": []}
+        return {"status": "unavailable", "reason": "invalid_response", "leads": []}
     leads = []
     for ref in refs:
         if not isinstance(ref, dict):
@@ -76,7 +90,8 @@ def search_public(city, place, token):
         matches = extract(place, str(ref.get("title", "")) + "\n" + str(ref.get("snippet", "")))
         if matches:
             leads.append(dict(url=url, features=matches, date=ref.get("date")))
-    return {"status": "review_required", "leads": leads}
+    status = "review_required" if leads else "no_match" if refs else "empty"
+    return {"status": status, "referenceCount": len(refs), "leads": leads}
 
 
 if __name__ == "__main__":
@@ -87,3 +102,5 @@ if __name__ == "__main__":
     else:
         sys.exit("use --probe or CITY PUBLIC_PLACE")
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if isinstance(result, dict) and result["status"] in ("missing_key", "unavailable"):
+        sys.exit(1)

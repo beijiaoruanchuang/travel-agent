@@ -83,3 +83,21 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(probe(SOURCES[0])["status"], "needs_review")
         request.return_value = None
         self.assertEqual(probe(SOURCES[0])["status"], "unavailable")
+
+    @patch("routes.web_evidence.request")
+    def test_search_statuses(self, request):
+        for refs, status in [([], "empty"), ([{"title": "无关结果"}], "no_match")]:
+            request.return_value = json.dumps({"references": refs})
+            result = search_public("北京", "同名店", "fixture")
+            self.assertEqual(result["status"], status)
+            self.assertEqual(result["referenceCount"], len(refs))
+        request.return_value = json.dumps({"error_code": 401, "error_msg": "fixture"})
+        result = search_public("北京", "同名店", "fixture")
+        self.assertEqual(result["reason"], "401")
+        self.assertNotIn("fixture", json.dumps(result))
+
+    @patch("routes.web_evidence.HTTPSConnection")
+    def test_http_failure_redacted(self, conn):
+        conn.return_value.getresponse.return_value.status = 403
+        result = search_public("北京", "同名店", "fixture")
+        self.assertEqual(result, {"status": "unavailable", "reason": "http_403", "leads": []})
