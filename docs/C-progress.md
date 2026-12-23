@@ -42,3 +42,9 @@ Python 3.12.0 全部 19 项通过，原有 6 项，新增查询 2、计划 6、�
 [合成输入](../test-fixtures/route-memory.json) 经 [推荐](../routes/recommend.py) 首选书店（绕路 4 分钟），确认窗光后变为长廊（9 分钟），停用偏好或换父母同行恢复书店。首选书店源于绕路短，未推断喜爱书店。[改道](../routes/replan.py) 保留唯一必做站，另一站也能满足才可跳过。见 [增量协议](../contracts/route-v1.md)、tests/test_recommend.py、tests/test_required_intents.py。
 
 本轮输入为人工结构化快照，撤销通过停用快照模拟。尚未调用 B 的纠正和撤销、未接 A 的事务或真机。P0-3/4/5 仍未整体验收。下一步与 B 对齐绑定版本、意图覆盖与撤销，与 A 对齐候选插入和地图授权。优先把 detour 与 constraints 改为前后两次路线计算所得，验证绕路和时间窗，确定实勘街区并建立有来源的体验库。测试中首次多站算例删除次要站后仍超时，已修正合成时间以覆盖两种选择。
+
+## 第三轮 · feature/route-creative · cbe5dde
+
+fetch 后远端不变。python -m unittest discover -s tests -v 通过 43/43，新增 tests/test_placement.py 9 项和 tests/test_amap.py 4 项。python -m routes.placement 输出 [候选样例](../test-fixtures/route-placement.json) 的 JSON。35 分钟直达，书店和长廊各停 20 分钟，交通分别新增 4 和 9 分钟，含缓冲余 21 和 16 分钟。确认窗光后选择长廊。均为合成。见 routes/placement.py、routes/replan.py、routes/amap.py 和 contracts/route-v1.md。
+
+完成插入、替换、固定快照采纳撤销。当前进程未发现高德密钥，仅模拟 HTTP 响应，未发起真实路线请求。未跑 APK、实勘、跨端联调，P0-3 仍未通过。无后台任务，未推送。下一步确认实勘街区，核验 12–20 项地点体验来源，使用获授权的 Web 服务 Key 和坐标逐段实测。真实服务接入前需限制请求数量并与 A 对齐快照有效期、重新确认与事务。保留此前 5 项仅换行符差异。
