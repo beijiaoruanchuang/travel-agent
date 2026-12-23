@@ -1,0 +1,244 @@
+{
+  "city": "北京",
+  "area": "什刹海—钟鼓楼",
+  "scope": "internal_research",
+  "reviewedOn": "2026-12-23",
+  "reviewer": "Codex（公开资料核对）",
+  "fieldReviewer": null,
+  "sources": {
+    "bj-0": {
+      "url": "https://tyj.beijing.gov.cn/bjsports/ztzl/tywhxxlyyzlxtj/tblx/10902463/index.html",
+      "date": null
+    },
+    "bj-1": {
+      "url": "https://www.bjxch.gov.cn/rwxc/xxxq/pnidpv954519.html",
+      "date": "2024-06-21"
+    },
+    "bj-2": {
+      "url": "https://www.bjxch.gov.cn/zt/schjmp/xxxq/pnidpv932670.html",
+      "date": "2026-05-27"
+    },
+    "bj-3": {
+      "url": "https://www.beijing.gov.cn/renwen/rwzyd/qxdw/zmzhzhpgj/zhgl/202309/t20230919_3262298.html",
+      "date": "2023-09-19"
+    },
+    "bj-4": {
+      "url": "https://www.bjxch.gov.cn/xcdt/xxxq/pnidpv968998.html",
+      "date": "2024-12-05"
+    },
+    "bj-5": {
+      "url": "https://www.beijing.gov.cn/tsbj/sxym/202112/t20211220_2565155.html",
+      "date": "2021-12-20"
+    },
+    "bj-6": {
+      "url": "https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202203/t20220331_2644490.html",
+      "date": "2022-03-31"
+    }
+  },
+  "places": [
+    {
+      "placeId": "bj-wan",
+      "place": "万宁桥",
+      "zone": "前海",
+      "action": "从岸边观察桥与水道的走向，画一条简短的水系线。",
+      "features": [
+        "bridge",
+        "water"
+      ],
+      "sourceIds": [
+        "bj-6"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-lotus",
+      "place": "荷花市场",
+      "zone": "前海",
+      "action": "找街口题字，再挑一件带北京元素的文创作对照。",
+      "features": [
+        "lettering",
+        "craft"
+      ],
+      "sourceIds": [
+        "bj-4"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-guo",
+      "place": "郭沫若纪念馆",
+      "zone": "前海",
+      "action": "如可入馆，沿两进院落观察从门到庭院的空间变化。",
+      "features": [
+        "courtyard",
+        "literature"
+      ],
+      "sourceIds": [
+        "bj-5"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-hui",
+      "place": "会贤堂",
+      "zone": "前海",
+      "action": "从外面找老建筑轮廓，再沿岸寻找能望见钟鼓楼的位置。",
+      "features": [
+        "architecture",
+        "water"
+      ],
+      "sourceIds": [
+        "bj-0"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-pier",
+      "place": "地百游船码头",
+      "zone": "前海",
+      "action": "从岸上观察码头与水面的线条，不把乘船列为必选。",
+      "features": [
+        "water",
+        "lines"
+      ],
+      "sourceIds": [
+        "bj-1"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-silver",
+      "place": "银锭桥",
+      "zone": "后海",
+      "action": "在桥旁不挡路的位置，比较前海与后海的视野。",
+      "features": [
+        "water",
+        "bridge"
+      ],
+      "sourceIds": [
+        "bj-0"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-pipe",
+      "place": "烟袋斜街",
+      "zone": "鼓楼",
+      "action": "从街边店铺找一种手工艺纹样，记下最喜欢的细节。",
+      "features": [
+        "craft",
+        "alley"
+      ],
+      "sourceIds": [
+        "bj-1"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-guang",
+      "place": "广福观",
+      "zone": "鼓楼",
+      "action": "在山门外找石门额上的三个字，观察门洞和屋脊。",
+      "features": [
+        "lettering",
+        "architecture"
+      ],
+      "sourceIds": [
+        "bj-2"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-drum",
+      "place": "北京鼓楼",
+      "zone": "鼓楼",
+      "action": "从公共区域观察楼身与檐口的比例，留作与钟楼的对照。",
+      "features": [
+        "architecture",
+        "axis"
+      ],
+      "sourceIds": [
+        "bj-3"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-bell",
+      "place": "北京钟楼",
+      "zone": "鼓楼",
+      "action": "朝鼓楼方向看两座报时建筑的轴线关系。",
+      "features": [
+        "architecture",
+        "axis"
+      ],
+      "sourceIds": [
+        "bj-3"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-gong",
+      "place": "恭王府",
+      "zone": "后海",
+      "action": "如已预约且允许入内，选一处院门观察前后景的层次。",
+      "features": [
+        "courtyard",
+        "architecture"
+      ],
+      "sourceIds": [
+        "bj-1"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    },
+    {
+      "placeId": "bj-de",
+      "place": "德胜桥",
+      "zone": "后海",
+      "action": "从桥边辨认后海与西海，比较两侧水面。",
+      "features": [
+        "bridge",
+        "water"
+      ],
+      "sourceIds": [
+        "bj-1"
+      ],
+      "suggestedPeriod": "白天",
+      "openingKnown": false,
+      "feeRangeFen": null,
+      "point": null
+    }
+  ]
+}
