@@ -76,3 +76,9 @@ python -X utf8 -m routes.place_search 北京市 书店 --size 25 --summary 实�
 fetch 后远端无变化。python -X utf8 -m routes.city_walk 于 2026-12-23 北京时间 15:48 实查，两个关键词共 50 条原始结果，入围 4 个，17 次有向步行请求，比较 12 种顺序。万宁桥至银锭桥直达估算 7 分钟，经咖啡馆和书店共 10 分钟。演示输入为 90 分钟、每站 20 分钟、排队 0、缓冲 10 分钟、最多绕路 35 分钟，计缓冲余 30 分钟。未用真实个人偏好。实查后加同日单段营业时间约束，仅离线验证。python -m unittest discover -s tests -v 通过 73/73。见 [接口和局限](C-place-sources.md)、routes/city_walk.py、tests/test_city_walk.py。
 
 未接 A 真机、B 实际偏好、网页搜索或知识图谱，未实勘、无后台任务、未推送。P0-3 尚未整体验收。原有六项换行差异保留。下一步处理移动端延迟、引入分店级体验证据和来源时效复核。
+
+## 第九轮 · 分店体验证据 · feature/route-creative · b786fbc
+
+fetch 后远端不变。python -X utf8 -m routes.web_evidence --probe 三页直连两页匹配，鲁迅书店为历史资料、广福观为建筑看点。西城区同名住宿条目来自网页搜索，直连失败，不能证明当前业态。python -X utf8 -m routes.city_walk 于 2026-12-23 15:58 复测，50 条原始结果、4 项入围、17 次步行查询。上轮北京荷田书苑书店类别需复核，本轮实际触发 category_review。改选新华书店地安门店和瑞幸咖啡什刹海新地佰店，地图估算步行 13 分钟，按演示停留与缓冲余 27 分钟。此后补重复时段去重，仅离线测试。python -m unittest discover -s tests -v 通过 81/81。
+
+见 [接口说明](C-place-sources.md)、routes/experience_graph.py、routes/web_evidence.py。千帆适配器缺 QIANFAN_API_KEY，仅模拟响应测试；摘要只提取线索，不参与打分。未实勘、未接 B 实际偏好和 Android。未推送，无后台任务，原五项换行差异保留。下一步验证千帆真实返回、扩充分店证据、复核营业信息和来源失效，继续私人小册。
