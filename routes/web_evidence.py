@@ -29,7 +29,7 @@ class SearchFailure(Exception):
 
 
 def request(host, path, body=None, token=None):
-    conn = HTTPSConnection(host, timeout=8)
+    conn = HTTPSConnection(host, timeout=25 if path == "/v2/chat/completions" else 8)
     try:
         headers = {"Content-Type": "application/json", "Authorization": "Bearer " + token} if token else {}
         conn.request("POST" if body else "GET", path, body, headers)
@@ -64,13 +64,14 @@ def probe(source):
             "url": source["url"], "leads": extract(source["place"], content)}
 
 
-def search_references(city, place, token):
+def search_references(city, place, token, *, experience=False):
     """Only pass a public city and public venue name. Never follow result URLs."""
     if not token:
         return {"status": "missing_key", "leads": []}
     if not all(isinstance(x, str) and 0 < len(x.strip()) <= 60 for x in (city, place)):
         raise ValueError("invalid public query")
-    body = json.dumps({"messages": [{"role": "user", "content": f"{city} {place} 特色体验 开放公告"}]}).encode()
+    suffix = "探店 亲测 排队 座位 体验" if experience else "特色体验 开放公告"
+    body = json.dumps({"messages": [{"role": "user", "content": f"{city} {place} {suffix}"}]}).encode()
     try:
         raw = request("qianfan.baidubce.com", "/v2/ai_search/web_search", body, token.strip())
         payload = json.loads(raw or "{}")

@@ -4,6 +4,7 @@ from datetime import date
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .experience_graph import canonical
+from .opinions import interpret, sources
 from .web_evidence import FEATURES, search_references
 
 TERMS = {**FEATURES, "闭店": "closure", "暂停营业": "closure", "停业": "closure",
@@ -93,7 +94,7 @@ def screen(refs, visit, today):
                 leads=leads[:3])
 
 
-def review_route(result, city, token, today):
+def review_route(result, city, token, today, *, model=None):
     """Return separate review data keyed by stop. Send only public names to search."""
     pick = result.get("suggestion")
     output = {"requests": 0, "stops": []}
@@ -101,6 +102,8 @@ def review_route(result, city, token, today):
         output["status"] = "no_route" if not pick else "missing_key"
         return output
     hits = {}
+    if model:
+        output["modelRequests"] = 0
     for stop, visit in zip(pick["sourceIds"], pick["visits"]):
         name = visit["place"]
         if not isinstance(name, str) or not 0 < len(name.strip()) <= 60:
@@ -111,9 +114,15 @@ def review_route(result, city, token, today):
                 output["stops"].append({"stopId": stop, "status": "budget_exhausted"})
                 continue
             output["requests"] += 1
-            hits[name] = search_references(city, name, token)
+            hits[name] = (search_references(city, name, token, experience=True) if model
+                          else search_references(city, name, token))
         hit = hits[name]
         review = screen(hit["refs"], visit, today) if "refs" in hit else hit
+        if model and "refs" in hit:
+            records = sources(hit["refs"], review["leads"])
+            if records:
+                output["modelRequests"] += 1
+            review["interpretation"] = interpret(name, records, model)
         output["stops"].append(dict(review, stopId=stop))
     output["status"] = "partial" if any(s["status"] not in ("review_required", "empty", "no_match")
                                          for s in output["stops"]) else "screened_only"
