@@ -54,3 +54,9 @@ fetch 后远端不变。python -m unittest discover -s tests -v 通过 43/43，�
 用户选北京，C 暂选什刹海—钟鼓楼。fetch 后远端不变。routes/beijing.json 收录 12 个公开资料候选，7 个来源，未实勘。routes/experiences.py 支持资料检索与本人分时收藏找回。python -X utf8 -m routes.experiences 返回广福观和四项待核信息。python -m unittest discover -s tests -v 通过 50/50，新增 tests/test_experiences.py 7 项。收藏为合成测试，未接 B 或 A。未跑 APK、真实地图或现场验证，P0-3 保持未通过。无后台任务，未推送，原 5 项换行符差异保留。
 
 下一步按 [北京实勘单](C-beijing.md) 先核对烟袋斜街、广福观、银锭桥入口及重复停留问题，再用授权坐标与高德 Web 服务密钥做逐段对照。与 A、B 复核收藏授权刷新、手动选站和提示忽略。
+
+## 第五轮 · 北京高德首次联调 · feature/route-creative
+
+2026-12-23 北京时间 10:38。python -X utf8 -m routes.check_beijing 真实请求高德 v5 地点检索与步行路径，三处西城区 POI 匹配，两段均成功。首次检索烟袋斜街存在道路名与特色商业街两项，按商业街筛选。商业街标记点至广福观仅 9 米，不能代替街口距离或计两次完整停留。广福观至银锭桥 157 米。模块按段向上取整为 1、3 分钟。仅为地图估算，未现场计时。未存坐标、原始响应或密钥。入口支持隐藏输入或进程环境 AMAP_WEB_KEY。聊天中提供的 Key 建议轮换，后续使用新 Key。
+
+python -m unittest discover -s tests -v 离线 52/52，含 tests/test_check_beijing.py 两项回归。无后台任务，未推送。下一步确认实际集合入口、验证步行与停留时间，再接 A 的地图和版本事务。P0-3 未整体验收。
