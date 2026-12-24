@@ -162,3 +162,11 @@ python -X utf8 -m routes.outing_chat --request "明天下午两点从望京SOHO�
 联跑一次模型和高德，模拟 2026-12-25 14:00 出发、每站 20 分钟、无排队、进站缓冲 30 分钟。和趣园 15:16 到，步行 1971 米。换望京伯爵城中央公园后 15:28 到，2759 米。少走路改为 854 路转 418 路，15:52 到，2450 米，少走 309 米但晚到 24 分钟。截止从 17:00 延至 18:00 后余量 38→98 分钟，撤销回 38 分钟。部分候选不可用，未实地核实公园开放、入口和交通。差值显示与换点保留其他站的保护在联跑后加入，仅离线回归。
 
 python -m unittest discover -s tests -v 通过 162/162。新增 tests/test_outing_chat.py 6 项。未改共享协议或其他成员模块，未推送，无后台任务。下一步补足多站换点与重算对照、到访权限核实，并和 A、B 对齐会话版本与真实偏好注入。
+
+## 第二十二轮 · 路线体验依据与联网筛查 · feature/route-creative · 607e14e
+
+python -X utf8 -m routes.beijing_outing --web 或在上一轮 outing_chat 命令末追加 --web。默认只用本地公开资料，联网需 QIANFAN_API_KEY，最多检索两个地点，仅发送公开地点名、城市及分类关键词。仅在确认该网址允许模型加工后显式追加 --allow-model-url 及完整 HTTPS 链接。要求近期、名称与地址匹配、链接唯一，模型标注仅作待核线索，不进排序。无授权链接时不对网页调用模型。参见 routes/outing_evidence.py、routes/experience_sources.json。新预览中原始请求解析和网页推理分开授权。
+
+实检高德望京与什刹海四个名称和地址。望京体育公园的慢跑道来自[市园林绿化局](https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738618.shtml)，仅严格匹配且未过期时作为活动依据。和趣园在[2024 名录](https://yllhj.beijing.gov.cn/zwgk/2024nzcwj/2024nqtwj/202406/P020240627706391756634.pdf#page=11)和[后续名录](https://yllhj.beijing.gov.cn/zwgk/2024nzcwj/2024nqtwj/202610/P020261020575226021358.pdf#page=12)存在街道差异。地安门书店高德东城区与[市政府介绍](https://english.beijing.gov.cn/travellinginbeijing/hotroutes/202309/t20230927_3267851.html)西城区不同。伯爵城中央公园携程景点页与地图地址描述不同。三者仅作待核资料，不加分、不当作真实游客评价。
+
+千帆四次实检各 20 条。旧关键词两园均无匹配，新公园关键词下和趣园 0，望京伯爵城中央公园 10 条名称匹配，前三均仅名称，未向模型转发。独立请求不能当固定对照。python -m unittest discover -s tests -v 通过 168/168，tests/test_outing_evidence.py 新增 6 项。偏好改变选点、模型授权、换点撤销均离线验证，尚未用真实 B 偏好、授权评价或 Android 联调。未推送，无后台任务。下一步扩充有明确地址与可信来源的玩法，优先核对公园入口和书店分店归属。
