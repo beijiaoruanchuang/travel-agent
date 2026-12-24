@@ -149,7 +149,7 @@ def generate(provider, items, context, hypotheses, bindings, *, deadline, stay, 
     return out
 
 
-def demo(key, *, tomorrow=False, quick=False):
+def discover(key, *, quick=False):
     anchors = {}
     for k, name in [("start", "万宁桥"), ("end", "银锭桥")]:
         time.sleep(1.1)
@@ -176,6 +176,15 @@ def demo(key, *, tomorrow=False, quick=False):
         for k, item in items.items():
             first.setdefault(item["kind"], k)
         items = {k: items[k] for k in first.values()}
+    return dict(anchors=anchors, items=items, now=now, hoursDate=hours_date,
+                searchRows=len(rows), searchErrors=errors, needsReview=holds)
+
+
+def demo(key, *, tomorrow=False, quick=False):
+    discovery = discover(key, quick=quick)
+    if "reason" in discovery:
+        return discovery
+    anchors, items, now = discovery["anchors"], discovery["items"], discovery["now"]
     if tomorrow:
         now = (now + timedelta(days=1)).replace(hour=14, minute=0)
     points = {**anchors, **{k: v["point"] for k, v in items.items()}}
@@ -185,9 +194,9 @@ def demo(key, *, tomorrow=False, quick=False):
     result = generate(snapshot, items, ctx, [], [], deadline=(now + timedelta(minutes=90)).isoformat(),
                       stay=20, buffer=10)
     return dict(result, scenario="synthetic timing and goals", anchors=["万宁桥", "银锭桥"],
-                hoursDate=hours_date, quick=quick,
-                searchRows=len(rows), searchErrors=errors, shortlisted=len(items),
-                walkingQueries=len(snapshot.rows), needsReview=holds)
+                hoursDate=discovery["hoursDate"], quick=quick,
+                searchRows=discovery["searchRows"], searchErrors=discovery["searchErrors"],
+                shortlisted=len(items), walkingQueries=len(snapshot.rows), needsReview=discovery["needsReview"])
 
 
 if __name__ == "__main__":

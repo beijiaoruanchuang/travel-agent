@@ -94,8 +94,9 @@ class BeijingModes:
             self.errors.add("invalid_transit_response")
         return rows
 
-    def choices(self, a, b, at):
+    def choices(self, a, b, at, *, walking_only=False):
         if not self.key or not self.points.get(a) or not self.points.get(b):
             self.errors.add("missing_key_or_point")
             return []
-        return self._load(a, b, at, False) + self._load(a, b, at, True)
+        walk = self._load(a, b, at, False)
+        return walk if walking_only else walk + self._load(a, b, at, True)
