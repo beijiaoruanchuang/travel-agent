@@ -170,3 +170,9 @@ python -X utf8 -m routes.beijing_outing --web 或在上一轮 outing_chat 命令
 实检高德望京与什刹海四个名称和地址。望京体育公园的慢跑道来自[市园林绿化局](https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738618.shtml)，仅严格匹配且未过期时作为活动依据。和趣园在[2024 名录](https://yllhj.beijing.gov.cn/zwgk/2024nzcwj/2024nqtwj/202406/P020240627706391756634.pdf#page=11)和[后续名录](https://yllhj.beijing.gov.cn/zwgk/2024nzcwj/2024nqtwj/202610/P020261020575226021358.pdf#page=12)存在街道差异。地安门书店高德东城区与[市政府介绍](https://english.beijing.gov.cn/travellinginbeijing/hotroutes/202309/t20230927_3267851.html)西城区不同。伯爵城中央公园携程景点页与地图地址描述不同。三者仅作待核资料，不加分、不当作真实游客评价。
 
 千帆四次实检各 20 条。旧关键词两园均无匹配，新公园关键词下和趣园 0，望京伯爵城中央公园 10 条名称匹配，前三均仅名称，未向模型转发。独立请求不能当固定对照。python -m unittest discover -s tests -v 通过 168/168，tests/test_outing_evidence.py 新增 6 项。偏好改变选点、模型授权、换点撤销均离线验证，尚未用真实 B 偏好、授权评价或 Android 联调。未推送，无后台任务。下一步扩充有明确地址与可信来源的玩法，优先核对公园入口和书店分店归属。
+
+## 第二十三轮 · C 端审计与北京六项实测 · feature/route-creative · c79c551 / d6076ff
+
+见 [审计、竞品对照和行动顺序](C-audit-2026-12-24.md)。fetch 已完成，远端无变化。python -X utf8 -m routes.audit_beijing 实查三组公共起终点，六类各一站，采用模拟时间与停留。6/6 可估算路径，6/6 条件未核实，0/6 有可排序的已核实体验，1/6 有待查资料。不可推断全城覆盖。P0-3、4、5 均未通过同一 Android 构建验收。已复现并修复 creative.guide 嵌套对象外泄，creative/__init__.py 与 origin/rxr 同文件无差异，未合并其他分支。python -m unittest discover -s tests -v 通过 174/174。未改 Android 或 B 模块，无后台任务，无密钥持久化，未推送。原 5 项换行差异保留。
+
+下一轮优先私人小册与朋友清单最小可重开作品，另与 A、B 对齐 C 端调用方式和真实版本快照。暂缓继续扩城。
