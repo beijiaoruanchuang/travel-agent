@@ -98,3 +98,7 @@ python -m unittest discover -s tests -v 通过 92/92。见 [联调说明](C-plac
 GitHub fetch 重试成功，分支基线无变化。python -m unittest discover -s tests -v 通过 100/100，新增 8 项离线检查，含模拟模型响应。python -X utf8 -m routes.check_opinions --model ernie-4.5-turbo-32k 真实合成输入请求返回 HTTP 401，无模型结果；此前搜索成功不能证明生成鉴权。未接入第三方评论库、真实投稿、B 记忆服务或 Android。未推送、无后台任务，其他文件原有换行差异保留。
 
 [路线对照与口碑接口](C-evidence-and-benchmark.md) 记录复现命令和待验证项。下一步核对 ModelBuilder V2 应用权限后复测否定句、时段与不同意见。与 A、B 对齐投稿授权、撤权和真机行程版本。路线先做 3–6 站加固定返程、公交与步行、现场改道实走对照。当前不能宣称与竞品持平。
+
+## 第十三轮 · 硅基流动 · feature/route-creative · dd4538d
+
+C 的 routes/evidence_cli.py、opinions.py、check_opinions.py、city_walk.py 已分离检索与推理。硅基流动列表鉴权成功，合成输入真实生成共 9 次，含对照两轮和单次诊断。默认选 Qwen/Qwen3.6-35B-A3B。复现 python -X utf8 -m routes.compare_opinions，详见 [模型选择](C-evidence-and-benchmark.md)。python -m unittest discover -s tests -v 通过 105/105。未持久化密钥，建议轮换。未联跑真实网页与新推理服务，未接真实投稿、Android 或 B 服务。无后台任务，未推送，未动原有 8 项换行差异。下一步用独立授权评价评估来源与否定语义，再推进多站返程约束。
