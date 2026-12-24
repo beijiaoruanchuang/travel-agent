@@ -29,7 +29,7 @@ class SearchFailure(Exception):
 
 
 def request(host, path, body=None, token=None):
-    conn = HTTPSConnection(host, timeout=25 if path == "/v2/chat/completions" else 8)
+    conn = HTTPSConnection(host, timeout=25 if path.endswith("/chat/completions") else 8)
     try:
         headers = {"Content-Type": "application/json", "Authorization": "Bearer " + token} if token else {}
         conn.request("POST" if body else "GET", path, body, headers)

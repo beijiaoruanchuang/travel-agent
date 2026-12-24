@@ -1,13 +1,11 @@
-"""Opt-in Qianfan check: synthetic consented inputs or one public place search."""
+"""Test evidence inference on synthetic inputs or one public search."""
 import argparse
-import getpass
 import json
-import os
 import sys
 from datetime import datetime, timedelta, timezone
-from functools import partial
 
-from .opinions import contributed, interpret, qianfan
+from .evidence_cli import add_options, configure
+from .opinions import contributed, interpret
 from .source_review import review_route
 
 
@@ -20,16 +18,11 @@ def example(today):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True)
+    add_options(parser)
     parser.add_argument("--public", nargs=2, metavar=("CITY", "PLACE"))
     args = parser.parse_args()
-    token = os.getenv("QIANFAN_API_KEY")
-    if not token and sys.stdin.isatty():
-        token = getpass.getpass("Qianfan API key: ")
-    if not token:
-        sys.exit("missing key")
+    token, model = configure(parser, args, check=True)
     today = datetime.now(timezone(timedelta(hours=8))).date()
-    model = partial(qianfan, token, args.model)
     if args.public:
         city, name = args.public
         trip = {"suggestion": {"sourceIds": ["public"], "visits": [{"place": name}]}}
@@ -38,7 +31,7 @@ if __name__ == "__main__":
         result = interpret("合成体验店", contributed(example(today), "fixture", today), model)
         result["input"] = "synthetic"
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    if result.get("status") in ("unavailable", "partial") or any(
+    if result.get("status") in ("unavailable", "partial", "missing_key") or any(
             s.get("interpretation", {}).get("status") == "unavailable"
             for s in result.get("stops", [])):
         sys.exit(1)

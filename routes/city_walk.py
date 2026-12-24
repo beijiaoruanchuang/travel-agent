@@ -6,7 +6,6 @@ import os
 import re
 import sys
 import time
-from functools import partial
 from datetime import datetime, timedelta, timezone
 from itertools import permutations
 from math import cos, hypot, radians
@@ -21,7 +20,7 @@ from .planner import evaluate
 from .providers import instant, natural
 from .recommend import recommend
 from .source_review import review_route
-from .opinions import qianfan
+from .evidence_cli import add_options, configure
 
 
 def distance(a, b):
@@ -194,26 +193,21 @@ def demo(key, *, tomorrow=False, quick=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--web", action="store_true")
-    parser.add_argument("--model", help="Opt in to interpreting public snippets with a Qianfan model")
+    add_options(parser)
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--tomorrow", action="store_true")
     args = parser.parse_args()
-    if args.model and not args.web:
-        parser.error("--model requires --web")
+    token, model = configure(parser, args)
     secret = os.getenv("AMAP_WEB_KEY")
     if not secret and sys.stdin.isatty():
         secret = getpass.getpass("AMap Web key: ")
     if not secret:
         sys.exit("missing key")
-    token = os.getenv("QIANFAN_API_KEY")
-    if args.web and not token and sys.stdin.isatty():
-        token = getpass.getpass("Qianfan API key: ")
     from contextlib import redirect_stdout
     with redirect_stdout(sys.stderr):
         result = demo(secret.strip(), tomorrow=args.tomorrow, quick=args.quick)
     if args.web:
         today = datetime.now(timezone(timedelta(hours=8))).date()
-        model = partial(qianfan, token, args.model) if args.model else None
         result["webReview"] = review_route(result, "北京市", token, today, model=model)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     sys.exit(0 if result["suggestion"] else 1)

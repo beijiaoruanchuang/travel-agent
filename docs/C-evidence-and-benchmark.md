@@ -34,3 +34,9 @@
 - python -X utf8 -m routes.check_opinions --model ernie-4.5-turbo-32k 仅调用一次文本生成，三条合成短评。追加 --public 北京市 银锭桥 切换为一次公开检索，最多一次模型调用。通过隐藏输入或 QIANFAN_API_KEY 鉴权，模型需在账户实际可用。参见[千帆鉴权](https://cloud.baidu.com/doc/qianfan-api/s/vmwbl43ut)与[文本生成](https://cloud.baidu.com/doc/qianfan-api/s/wmwbl48n4)。
 - python -X utf8 -m routes.city_walk --quick --tomorrow --web --model ernie-4.5-turbo-32k 仅在确认允许模型加工的场景启用。每站最多三条候选，单路线最多两次生成，每次上限 800 输出 tokens。未启用时维持原筛查。错误时保留地图结果。
 - 摘要只回传来源、身份匹配、时间词和主题等结构化线索，不展示整条评论。逐字片段、来源编号、时间词和标签均做校验。检查不能保证语义正确，尤其是反讽、断句、否定范围、同名店和过时信息。模型输出不改写图谱、用户记忆或硬约束。mixedTopics 只表示存在不同观点。
+
+## 硅基流动模型选择
+
+- python -X utf8 -m routes.check_opinions 默认用硅基流动 Qwen/Qwen3.6-35B-A3B 检查合成文本。通过 SILICONFLOW_API_KEY 或终端隐藏输入提供凭据。切换模型可追加 --provider siliconflow --model deepseek-ai/DeepSeek-V4-Flash。单独传 --model 保留千帆旧行为。
+- python -X utf8 -m routes.city_walk --quick --tomorrow --web --provider siliconflow 需要高德 AMAP_WEB_KEY、千帆检索 QIANFAN_API_KEY 和硅基流动推理凭据。仅在已确认允许向该服务发送摘要时使用。只传 --web 维持本地筛查。无推理凭据或模型失败时保留路线，不向其他服务重试。见[对话接口](https://docs.siliconflow.cn/docs/api/chat-completions-post)。
+- python -X utf8 -m routes.compare_opinions 每次发起四次生成，可能计费。两组合成输入覆盖时段冲突、否定、错误分店与指令干扰。按来源、主题、方向和时间词比较本地校验后的集合，同时查看 rejected。首次两款各漏掉一条，Qwen 单独诊断复现引用东街店却指向西街店编号。补充禁止重新编号后，两款单次复测均命中 4 条，无多报和拒收。Qwen 分别耗时 2.69 / 1.74 秒，DeepSeek V4 Flash 为 4.59 / 2.81 秒，暂选前者。样本用于调整提示，不能推断真实质量或长期延迟。下一轮需独立授权样本、人工标注和多次计时。
