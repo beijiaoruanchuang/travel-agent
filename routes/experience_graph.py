@@ -1,5 +1,6 @@
 """Small in-memory branch -> activity -> feature -> source index."""
 from collections import defaultdict
+import re
 from datetime import date
 from unicodedata import normalize
 
@@ -37,6 +38,16 @@ class ExperienceGraph:
                 supported[feature] = {k: edge[k] for k in
                                       ("feature", "activity", "url", "reviewed", "expires")}
         return {"hold": blocked, "evidence": [e for k, e in supported.items() if k not in conflicts]}
+
+    def reference(self, item, day):
+        """Display-only leads. Never add these to the rankable features."""
+        address = re.sub(r"\([^()]*地铁站[^()]*步行\d+米\)$", "", canonical(item.get("address")))
+        for edge in self.branches.get(canonical(item["place"]), []):
+            if (edge["state"] == "check" and edge["district"] == canonical(item.get("district"))
+                    and address == edge["address"]
+                    and date.fromisoformat(edge["reviewed"]) <= day < date.fromisoformat(edge["expires"])):
+                return {k: edge[k] for k in ("url", "activity", "reviewed", "expires")}
+        return None
 
 
 GRAPH = ExperienceGraph(SOURCES)

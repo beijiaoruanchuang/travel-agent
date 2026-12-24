@@ -40,5 +40,53 @@
       "石门额"
     ],
     "expires": "2027-03-23"
+  },
+  {
+    "place": "望京体育公园",
+    "district": "朝阳区",
+    "address": "望京湖光中街",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738618.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "jogging",
+    "activity": "沿慢跑道走一段，留意沿途的雕塑和花架。设施以现场为准。",
+    "markers": ["慢跑道", "雕塑", "花架"]
+  },
+  {
+    "place": "和趣园",
+    "district": "朝阳区",
+    "address": "望京街10号",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738634.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "rest",
+    "activity": "园林局将望京SOHO和趣园列为社区公园，可考虑短暂休息。名录有望京街、望京东街两种写法，请核对入口。",
+    "markers": ["社区公园"]
+  },
+  {
+    "place": "望京伯爵城中央公园",
+    "district": "朝阳区",
+    "address": "望京街7号",
+    "url": "https://gs.ctrip.com/html5/you/sight/beijing1/4679211.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "trees",
+    "activity": "携程景点介绍提到多种树木，可沿途找找不同的树形。页面地址与地图写法不同，先核对入口和开放情况。",
+    "markers": ["羽毛球"]
+  },
+  {
+    "place": "新华书店(地安门店)",
+    "district": "东城区",
+    "address": "地安门外大街156号",
+    "url": "https://xinwen.bjd.com.cn/content/s68c2db40e4b02424b0c012e8.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "central_axis",
+    "activity": "北京日报报道的为宝书局有中轴线主题读物。地图与政府资料的行政区不一致，请核对门牌和店名。",
+    "markers": ["为宝书局"]
   }
 ]

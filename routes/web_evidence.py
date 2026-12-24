@@ -64,13 +64,16 @@ def probe(source):
             "url": source["url"], "leads": extract(source["place"], content)}
 
 
-def search_references(city, place, token, *, experience=False, recent=False):
+def search_references(city, place, token, *, experience=False, recent=False, category=None):
     """Only pass a public city and public venue name. Never follow result URLs."""
     if not token:
         return {"status": "missing_key", "leads": []}
     if not all(isinstance(x, str) and 0 < len(x.strip()) <= 60 for x in (city, place)):
         raise ValueError("invalid public query")
     suffix = "探店 亲测 排队 座位 体验" if experience else "特色体验 开放公告"
+    if experience:
+        suffix = {"park": "公园 散步", "museum": "展览 参观 预约", "gallery": "展览 参观",
+                  "bookstore": "阅读 书店", "tea": "茶馆 座位"}.get(category, suffix)
     query = {"messages": [{"role": "user", "content": f"{city} {place} {suffix}"}]}
     if recent:
         query["search_recency_filter"] = "month"

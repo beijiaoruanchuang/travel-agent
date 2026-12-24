@@ -9,6 +9,7 @@ from .beijing_outing import outing_plan, preview, summary
 from .beijing_places import nearby
 from .evidence_cli import key
 from .outing_intent import TAGS, extract, timing
+from .outing_evidence import add_options, notes, reviewer
 from .providers import instant, natural
 from .transit import BEIJING, BeijingModes
 
@@ -58,10 +59,11 @@ def change(text, state, catalog):
 
 class OutingSession:
     """Single-writer preview with immutable receipts and bounded map snapshot lifetime."""
-    def __init__(self, discovery, intent, provider, *, clock=time.monotonic):
+    def __init__(self, discovery, intent, provider, *, clock=time.monotonic, review=None):
         self.discovery = discovery
         self.catalog = {**discovery["items"], **discovery["reserves"]}
         self.provider = provider
+        self.review = review
         self.clock, self.created = clock, clock()
         self.history, self.receipts = [], {}
         self.revision = 0
@@ -76,6 +78,8 @@ class OutingSession:
         pick = preview(plan, context, items, self.provider, [], [], intent=state["intent"])["suggestion"]
         if not pick:
             raise ValueError("当前候选中没有满足必去要求和截止时间的路线。")
+        if self.review:
+            self.review.attach(pick, items)
         return pick
 
     def current(self):
@@ -114,6 +118,8 @@ class OutingSession:
                 for k in [*retained, new]:
                     pinned[self.catalog[k]["kind"]] = "must"
                 draft["pick"] = self._plan(dict(draft, intent=pinned, active=[*retained, new]))
+                for visit in draft["pick"]["visits"]:
+                    visit["requested"] = draft["intent"].get(visit["category"], "none")
                 if new not in draft["pick"]["route"]["order"]:
                     raise ValueError("替代地点无法排入当前行程，保留原路线。")
             else:
@@ -153,6 +159,8 @@ def display(output):
             print(f"  {line['line']} · {line['board']} → {line['alight']}")
     if not pick["visits"]:
         print("未排入中途体验，本版只预览直接返程。")
+    for line in notes(pick):
+        print(line)
     if output["errors"]:
         print("部分交通候选不可用。")
 
@@ -161,8 +169,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--request", required=True, help="Initial public outing request sent to SiliconFlow")
     parser.add_argument("--follow", action="append", help="Replay one local edit. Repeat for multiple turns.")
+    add_options(parser)
     args = parser.parse_args()
-    intent = extract(args.request, key("SILICONFLOW_API_KEY"))
+    model_key = key("SILICONFLOW_API_KEY")
+    intent = extract(args.request, model_key)
+    review = reviewer(args, parser, model_key)
     timing(intent, datetime.now(BEIJING))
     token = key("AMAP_WEB_KEY")
     if not token:
@@ -173,7 +184,7 @@ def main():
     points = dict(discovery["anchors"])
     for group in ("items", "reserves"):
         points.update({k: row["point"] for k, row in discovery[group].items()})
-    session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32))
+    session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32), review=review)
     print(f"出发前预览 · {session.state['start']:%Y-%m-%d %H:%M} 出发，每站模拟停留 20 分钟，"
           f"假设无排队，预留 {30 if discovery['rail'] else 10} 分钟。营业与入口待核实。")
     display(session.current())

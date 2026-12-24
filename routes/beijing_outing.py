@@ -18,6 +18,7 @@ from .personalized import _resolve, transport
 from .providers import instant
 from .transit import BEIJING, BeijingModes
 from .outing_intent import TAGS, Clarify, extract, timing
+from .outing_evidence import add_options, notes, reviewer
 
 REQUEST = "明天下午想在什刹海附近逛逛，四点前赶到北京南站"
 
@@ -90,7 +91,9 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
             rank = (not group, -len(wishes & kinds), -len(matches), metric,
                     -route["slack"], choice["walkMeters"], group)
             visits = [dict(place=items[k]["place"], category=items[k]["kind"],
-                           sourceId=k, evidence=evidence[k]["evidence"]) for k in group]
+                           sourceId=k, evidence=evidence[k]["evidence"],
+                           reference=GRAPH.reference(items[k], start.date()),
+                           requested=intent.get(items[k]["kind"], "none")) for k in group]
             pool.append((rank, dict(names=names, visits=visits, **choice,
                                     decision=result["decision"], basis=[features[t] for t in matches],
                                     arrival=route["timeline"][-1]["arrival"],
@@ -104,7 +107,7 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                 alternative=pool[1][1] if len(pool) > 1 else None, trials=trials)
 
 
-def demo(key, sentence=REQUEST, *, intent=None):
+def demo(key, sentence=REQUEST, *, intent=None, review=None):
     if intent:
         timing(intent, datetime.now(BEIJING))
     dynamic = intent and ("origin" in intent or any(k in intent for k in TAGS.keys() - {"bookstore", "cafe"}))
@@ -134,6 +137,8 @@ def demo(key, sentence=REQUEST, *, intent=None):
         return preview(plan, context, items, provider, snapshot, bindings, intent=intent)
 
     base = run()
+    if review:
+        review.attach(base["suggestion"], items)
     comparisons = {t: run(t)["suggestion"] for t in ("bookstore", "cafe")}
     comparisons["revoked"] = run("bookstore", True)["suggestion"]
     return dict(**base, comparisons=comparisons, request=sentence, source=provider.source, intent=intent,
@@ -203,6 +208,7 @@ def summary(output):
     if output.get("unmetWishes"):
         missing = "、".join(TAGS[k] for k in output["unmetWishes"])
         lines.append(f"可选体验 {missing} 未能安排，当前候选中没有找到合适组合。")
+    lines.extend(notes(base))
     if output["errors"] or output["searchErrors"]:
         lines.append("部分地图结果不可用，比较范围有限。")
     lines.append("营业、排队、入口及到达终点后的耗时需另行核实。")
@@ -214,21 +220,25 @@ if __name__ == "__main__":
     parser.add_argument("--request", default=REQUEST)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--understand", action="store_true", help="Send the request text to SiliconFlow")
+    add_options(parser)
     args = parser.parse_args()
     intent = None
+    model_key = None
     if args.understand:
         from .evidence_cli import key
         try:
-            intent = extract(args.request, key("SILICONFLOW_API_KEY"))
+            model_key = key("SILICONFLOW_API_KEY")
+            intent = extract(args.request, model_key)
             timing(intent, datetime.now(BEIJING))
         except Clarify as exc:
             sys.exit(str(exc))
+    review = reviewer(args, parser, model_key)
     token = os.getenv("AMAP_WEB_KEY") or (getpass.getpass("AMap Web key: ") if sys.stdin.isatty() else "")
     if not token.strip():
         sys.exit("missing key")
     try:
         with redirect_stdout(sys.stderr):
-            output = demo(token.strip(), args.request, intent=intent)
+            output = demo(token.strip(), args.request, intent=intent, review=review)
     except ValueError as exc:
         sys.exit(str(exc))
     print(json.dumps(output, ensure_ascii=False, indent=2) if args.json else summary(output))

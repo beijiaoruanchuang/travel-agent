@@ -1,5 +1,6 @@
 """Screen public reference metadata. Search hits never become graph facts here."""
 import re
+from collections import Counter
 from datetime import date
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -105,7 +106,8 @@ def screen(refs, visit, today):
                 leads=leads[:3])
 
 
-def review_route(result, city, token, today, *, model=None, experience=False, recent=False):
+def review_route(result, city, token, today, *, model=None, experience=False, recent=False,
+                 approved_urls=None):
     """Return separate review data keyed by stop. Send only public names to search."""
     pick = result.get("suggestion")
     output = {"requests": 0, "stops": []}
@@ -126,13 +128,21 @@ def review_route(result, city, token, today, *, model=None, experience=False, re
                 continue
             output["requests"] += 1
             filters = {"experience": True} if model or experience else {}
+            if filters and visit.get("kind"):
+                filters["category"] = visit["kind"]
             if recent:
                 filters["recent"] = True
             hits[name] = search_references(city, name, token, **filters)
         hit = hits[name]
         review = screen(hit["refs"], visit, today) if "refs" in hit else hit
         if model and "refs" in hit:
-            records = sources(hit["refs"], review["leads"])
+            leads = review["leads"]
+            if approved_urls is not None:
+                counts = Counter(r["url"] for r in hit["refs"]
+                                 if isinstance(r, dict) and isinstance(r.get("url"), str))
+                leads = [row for row in leads if row["identity"] == "name_address"
+                         and row["url"] in approved_urls and counts[row["url"]] == 1]
+            records = sources(hit["refs"], leads)
             if records and output["modelRequests"] >= 2:
                 review["interpretation"] = {"status": "budget_exhausted", "observations": []}
             elif records:
