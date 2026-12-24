@@ -59,7 +59,7 @@ def intact(text, quote):
 
 def sources(refs, leads):
     """Only HTTPS text already screened for this branch. No URL fetch or forwarding."""
-    links = {l["url"]: l for l in leads if l["url"] and l["recency"] not in ("future", "historical")}
+    links = {l["url"]: l for l in leads if l["url"] and l["recency"] == "recent"}
     output = []
     for ref in refs:
         if not isinstance(ref, dict) or not isinstance(ref.get("url"), str):
