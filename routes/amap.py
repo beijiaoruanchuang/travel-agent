@@ -5,10 +5,11 @@ from http.client import HTTPSConnection, HTTPException
 from urllib.parse import urlencode
 
 
-def _request(params):
+def _request(params, *, transit=False):
     connection = HTTPSConnection("restapi.amap.com", timeout=5)
     try:
-        connection.request("GET", "/v5/direction/walking?" + urlencode(params))
+        path = "transit/integrated" if transit else "walking"
+        connection.request("GET", "/v5/direction/" + path + "?" + urlencode(params))
         response = connection.getresponse()
         if response.status != 200:
             raise OSError("map request failed")
