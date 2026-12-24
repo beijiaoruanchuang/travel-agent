@@ -124,3 +124,9 @@ python -X utf8 -m routes.beijing_mixed 通过 AMAP_WEB_KEY 或隐藏输入运行
 routes/mixed.py 的 compare_modes 要求 mode=mixed，固定当前顺序，最多 6 个中间站。max_walk 单位米，max_transfers 是各段内部换乘数之和，prefer 可选 fast 和 less_walk。累计预算以分计，硬预算下未知费用不放行。每步保留早到、少步行，限预算时另保留最廉价前缀。可能漏解，不能证明全局最优。routes/transit.py 按北京时间出发分钟查询公交，步行按当前估时，默认最多 26 次路径请求，演示限 5 次。仅用单次内存缓存。参见[高德路径规划 2.0](https://lbs.amap.com/api/webservice/guide/api/newroute)。本次观察到方案级 cost.transit_fee，无该字段记未知。多条候选车次无法明确对应时舍弃该方案。
 
 python -m unittest discover -s tests -v 通过 128/128，新增 tests/test_mixed.py 9 项。未改 Android、共享协议或其他分支，未推送，未保存凭据，无后台任务。原 8 项换行差异保留。下一步用少量候选站序进行交通复核，接已确认的情境偏好，并验证高德多线路分段与真实进站耗时。
+
+## 第十七轮 · 已确认偏好驱动交通与站点取舍 · feature/route-creative · 0bc4217
+
+已 fetch，远端基线未变。对照 origin/rxr 34a7915 的 contracts/agent-api-v1.md 与 memory/service.py。routes/personalized.py 的 transport 和 walk 读取调用方最新上下文、假设快照和已核准特征映射。计划需附 owner 并匹配旅程。仅启用本人的已确认、未过期、有依据、版本和用途、同行范围一致的映射。有效期按决策与出发较晚时刻检查。原句不进入交通请求。显式交通选择优先，多个交通偏好冲突回退 fast。less_walk 和 few_transfers 为软排序，不自动修改步行上限。versusFastest 比较同批保留候选，数值可为负。走路多站规划同等删站数、同等已知状态下优先保留带来源的偏好特征，不越过必去、锁定和时间限制。仍为预览，依赖上游刷新撤销状态，不解析自然语言。
+
+python -m routes.memory_demo 离线合成对照。少步行节省 600 米，多 5 分钟、1 次换乘和 1 元。少换乘减少 1 次，多 8 分钟，省 1 元。窗光确认后保留窗景站，撤销恢复书店。python -m unittest discover -s tests -v 通过 136/136。tests/test_personalized.py 新增 8 项。无真实用户数据，未调用地图或模型，未接 B 实际服务与 Android，未推送，无后台任务。下一步与 B 对齐结构化特征映射，与 A 接入偏好取舍说明和版本刷新，结合真实候选对照验证。
