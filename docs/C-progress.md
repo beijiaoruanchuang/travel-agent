@@ -102,3 +102,9 @@ GitHub fetch 重试成功，分支基线无变化。python -m unittest discover 
 ## 第十三轮 · 硅基流动 · feature/route-creative · dd4538d
 
 C 的 routes/evidence_cli.py、opinions.py、check_opinions.py、city_walk.py 已分离检索与推理。硅基流动列表鉴权成功，合成输入真实生成共 9 次，含对照两轮和单次诊断。默认选 Qwen/Qwen3.6-35B-A3B。复现 python -X utf8 -m routes.compare_opinions，详见 [模型选择](C-evidence-and-benchmark.md)。python -m unittest discover -s tests -v 通过 105/105。未持久化密钥，建议轮换。未联跑真实网页与新推理服务，未接真实投稿、Android 或 B 服务。无后台任务，未推送，未动原有 8 项换行差异。下一步用独立授权评价评估来源与否定语义，再推进多站返程约束。
+
+## 第十四轮 · 北京公开体验来源筛查 · feature/route-creative · e9eb662
+
+运行 python -X utf8 -m routes.check_opinions --public 北京市 银锭桥 --screen-only 可只用千帆筛查。可选 --recent 请求近月，--address 提供公开地址做本地匹配。真实探针合计 8 次搜索（含 2 次不支持的时间范围请求、2 次接口诊断），未留存原文。初查新华书店地安门店和银锭桥各 20 条，名称匹配 8 和 12，原排序各前三均超过 90 天。独立近月复测各 1 和 3 条，均无名称匹配，未核实分店地址。故保留普通召回，近月可选。仅近期有日期 HTTPS 摘要可候选，明确同品牌括号标注不同分店的混合文本排除，不能覆盖所有分店写法。发布日期不代表到访时间。未将网页交给硅基流动，未获得授权真实短评，不能宣称口碑联调完成。
+
+python -m unittest discover -s tests -v 通过 111/111。未改 Android、B 服务或其他分支，原 8 项换行差异保留。未推送，无后台任务。下一步优先用经审核且允许模型处理的独立到访短评做盲测，另推进多站返程约束。
