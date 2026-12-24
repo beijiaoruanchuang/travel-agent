@@ -80,4 +80,3 @@ def optimize(plan, provider):
     return dict(status="preview_only", before=before, examined=examined, rejected=dict(rejected),
                 suggestion=best[0][1] if best else None,
                 alternative=best[1][1] if len(best) > 1 else None)
-
