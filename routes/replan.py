@@ -55,6 +55,11 @@ class RouteSession:
     def preview(self):
         return propose(self._plan, self._provider)
 
+    def preview_multistop(self):
+        """Compare the current remaining order without creating an adoptable edit."""
+        from .multistop import optimize
+        return optimize(self._plan, self._provider)
+
     def preview_edit(self, replace=None):
         if self._inputs is None:
             raise ValueError("MISSING_CANDIDATES")
@@ -96,7 +101,7 @@ class RouteSession:
         def update(plan, history):
             if self._provider.source != "fixture":
                 raise ValueError("PREVIEW_ONLY")
-            if not proposal["candidate"]:
+            if not proposal.get("candidate"):
                 raise ValueError("INVALID_PROPOSAL")
             expected = (self.preview_edit(proposal["candidate"]["replace"])
                         if "trials" in proposal else self.preview())
