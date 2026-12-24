@@ -69,7 +69,7 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                 continue
             order = ["start", *group, "station"]
             result = transport(dict(plan, order=order), LocalWalk(provider), context, hypotheses, bindings,
-                               prefer=None if prefer == "none" else prefer)
+                               prefer=None if prefer == "none" else prefer, max_walk=context.get("maxWalk"))
             choice = result["suggestion"]
             names = [intent.get("origin", "万宁桥"), *(items[k]["place"] for k in group),
                      intent.get("destination", "北京南站")]

@@ -1,15 +1,35 @@
 """Brief, source-linked visit notes and optional session-local web screening."""
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 
 from .evidence_cli import DEFAULT_MODEL, key
-from .opinions import siliconflow
+from .opinions import public_tips, siliconflow
 from .source_review import review_route
 from .transit import BEIJING
 
 TOPICS = dict(quiet="安静程度", seats="座位", queue="排队", light="采光", photos="拍照",
               access="进出", service="服务", price="价格")
 ALERTS = dict(closure="营业状态", relocation="地址", reservation="预约要求")
+
+
+def attach_tips(pick, read_contributions, today):
+    """Project a fresh consent snapshot onto a response copy, never session state."""
+    if not read_contributions:
+        return
+    try:
+        rows = read_contributions()
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError
+        rows = sorted(rows, key=lambda row: str(row.get("observedOn", "")), reverse=True)
+        for visit in pick["visits"]:
+            tips = public_tips(rows, visit["sourceId"], today)
+            visit["tips"] = [dict(observedOn=date.fromisoformat(t["observedOn"]).isoformat(),
+                                  tip=t["tip"]) for t in tips
+                             if "【隐去】" not in t["tip"] and t["tip"].isprintable()]
+    except (OSError, TypeError, ValueError):
+        for visit in pick["visits"]:
+            visit.pop("tips", None)
+            visit["tipsUnavailable"] = True
 
 
 class VisitReview:
@@ -61,7 +81,16 @@ def reviewer(args, parser, model_key=None):
 def notes(pick):
     for visit in pick["visits"]:
         label = {"must": "本次指定必去", "wish": "符合本次想去的类别"}.get(visit["requested"], "附近候选")
+        if any(b["feature"] == visit.get("category") for b in pick.get("basis", [])):
+            label += "，符合当前同行情境的已确认偏好"
         yield f"{visit['place']} · {label}"
+        if visit.get("tipsUnavailable"):
+            yield "  暂时无法核对投稿授权。"
+        elif "tips" in visit:
+            if not visit["tips"]:
+                yield "  暂无近期可展示的同店到访短评。"
+            for tip in visit["tips"][:2]:
+                yield f"  到访投稿 · {tip['observedOn']} · {tip['tip']}"
         verified = visit["evidence"]
         matching = {b["feature"] for b in pick.get("basis", [])}
         if verified:

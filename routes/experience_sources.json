@@ -88,5 +88,30 @@
     "feature": "central_axis",
     "activity": "北京日报报道的为宝书局有中轴线主题读物。地图与政府资料的行政区不一致，请核对门牌和店名。",
     "markers": ["为宝书局"]
+  },
+  {
+    "place": "中国钱币博物馆",
+    "district": "西城区",
+    "address": "西交民巷17号",
+    "url": "https://wwj.beijing.gov.cn/bjww/362771/362773/743761773/index.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "coin_history",
+    "activity": "时间紧可先看二层古代钱币，比较不同朝代的造型；有余量再上三层看近代钱币。出发前核对预约和开放安排。",
+    "markers": ["中国古代钱币陈列", "中国近代钱币陈列"]
+  },
+  {
+    "place": "大千画廊美术馆",
+    "district": "西城区",
+    "address": "南新华街11号",
+    "url": "https://s.visitbeijing.com.cn/index.php/attraction/120399",
+    "districtSource": "https://www.beijing.gov.cn/gongkai/zfxxgk/zfxxgknb/2010nb/qzf/202009/t20200929_2102770.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "painting",
+    "activity": "认准琉璃厂南新华街馆。若有书画展，挑两幅作品对比用墨和留白。先核对当日展讯，避免误用其他馆的展期。",
+    "markers": ["琉璃厂", "南新华街11号"]
   }
 ]

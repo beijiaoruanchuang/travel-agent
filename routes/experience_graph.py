@@ -11,6 +11,11 @@ def canonical(value):
     return "".join(normalize("NFKC", value or "").split())
 
 
+def street(value):
+    """Strip only a trailing metro walking hint, preserving store and floor numbers."""
+    return re.sub(r"\([^()]*地铁站[^()]*步行\d+米\)$", "", canonical(value))
+
+
 class ExperienceGraph:
     def __init__(self, records):
         self.branches = defaultdict(list)
@@ -19,7 +24,7 @@ class ExperienceGraph:
 
     def lookup(self, item, day):
         district = canonical(item.get("district"))
-        address = canonical(item.get("address"))
+        address = street(item.get("address"))
         blocked, supported, conflicts = [], {}, set()
         for edge in self.branches.get(canonical(item["place"]), []):
             if district and district != edge["district"]:
@@ -41,7 +46,7 @@ class ExperienceGraph:
 
     def reference(self, item, day):
         """Display-only leads. Never add these to the rankable features."""
-        address = re.sub(r"\([^()]*地铁站[^()]*步行\d+米\)$", "", canonical(item.get("address")))
+        address = street(item.get("address"))
         for edge in self.branches.get(canonical(item["place"]), []):
             if (edge["state"] == "check" and edge["district"] == canonical(item.get("district"))
                     and address == edge["address"]
