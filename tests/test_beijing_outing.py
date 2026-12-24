@@ -18,7 +18,7 @@ class OutingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported_request"):
             schedule(today + "必须去故宫", NOW)
 
-    def run_demo(self, *, hour="四", missing=False, closed=False):
+    def run_demo(self, *, hour="四", missing=False, closed=False, intent=None):
         items = {"a": dict(place="样例书店", kind="bookstore", point={}, hoursDate="2026-12-25",
                            hours="08:00-13:00" if closed else None),
                  "b": dict(place="样例咖啡", kind="cafe", point={})}
@@ -38,7 +38,24 @@ class OutingTests(unittest.TestCase):
                              walkMeters=300, meters=500, feeFen=0, lines=[], transfers=0,
                              queriedAt=NOW.isoformat())]
             provider.choices.side_effect = choices
-            return demo("fixture", REQUEST.replace("四", hour))
+            return demo("fixture", REQUEST.replace("四", hour), intent=intent)
+
+    def test_hard_constraints_and_explicit_transport(self):
+        intent = dict(day="明天", start="两点", deadline="四点", bookstore="must",
+                      cafe="avoid", prefer="less_walk", unsupported=False)
+        result = self.run_demo(intent=intent)
+        self.assertEqual(len(result["trials"]), 1)
+        self.assertEqual(result["comparisons"]["cafe"]["names"], ["万宁桥", "样例书店", "北京南站"])
+        self.assertEqual(result["suggestion"]["decision"]["preference"], "less_walk")
+        blocked = self.run_demo(closed=True, intent=intent)
+        self.assertIsNone(blocked["suggestion"])
+        self.assertIn("已保留必去要求", summary(blocked))
+
+    def test_explicit_wish_outranks_simulated_memory(self):
+        intent = dict(day="明天", start="14:10", deadline="16:30", bookstore="wish",
+                      cafe="none", prefer="none", unsupported=False)
+        result = self.run_demo(intent=intent)
+        self.assertIn("样例书店", result["comparisons"]["cafe"]["names"])
 
     def test_memory_and_retraction(self):
         output = self.run_demo()

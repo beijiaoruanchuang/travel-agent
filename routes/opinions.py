@@ -17,13 +17,12 @@ id必须复制quote所在的原始documents元素的id，跳过无关项后禁�
 每个id最多两条，无合适证据返回空claims。"""
 
 
-def _chat(host, path, token, model, place, docs, **options):
+def _chat(host, path, token, model, system, payload, **options):
     if not token or not model:
         raise SearchFailure("missing_model_config")
     body = {"model": model, "temperature": 0.1, "max_tokens": 800, "stream": False,
-            "messages": [{"role": "system", "content": SYSTEM},
-                         {"role": "user", "content": json.dumps(
-                             {"place": place, "documents": docs}, ensure_ascii=False)}]}
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]}
     body.update(options)
     raw = request(host, path, json.dumps(body).encode(), token)
     data = json.loads(raw or "{}")
@@ -35,11 +34,16 @@ def _chat(host, path, token, model, place, docs, **options):
 
 
 def qianfan(token, model, place, docs):
-    return _chat("qianfan.baidubce.com", "/v2/chat/completions", token, model, place, docs)
+    return _chat("qianfan.baidubce.com", "/v2/chat/completions", token, model, SYSTEM,
+                 {"place": place, "documents": docs})
 
 
 def siliconflow(token, model, place, docs):
-    return _chat("api.siliconflow.cn", "/v1/chat/completions", token, model, place, docs,
+    return silicon_json(token, model, SYSTEM, {"place": place, "documents": docs})
+
+
+def silicon_json(token, model, system, payload):
+    return _chat("api.siliconflow.cn", "/v1/chat/completions", token, model, system, payload,
                  enable_thinking=False, response_format={"type": "json_object"})
 
 
