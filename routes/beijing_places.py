@@ -57,7 +57,7 @@ def nearby(intent, key):
     kinds = requested or [k for k in ("bookstore", "cafe") if intent.get(k) != "avoid"]
     if len(kinds) > 2:
         raise ValueError("too many categories")
-    items, errors, holds = {}, [], []
+    items, reserves, errors, holds = {}, {}, [], []
     count = 0
     day = datetime.now(BEIJING).date()
     for kind in kinds:
@@ -72,9 +72,10 @@ def nearby(intent, key):
         choices = shortlist(rows, {"start": start["point"]}, {kind: TYPES[kind]},
                             hours_date=day.isoformat(), holds=holds)
         for pid, item in choices.items():
-            if pid not in items:
-                items[pid] = item
-                break
-    return dict(anchors=dict(start=start["point"], station=end["point"]), items=items,
+            if pid in items or pid in reserves:
+                continue
+            target = reserves if any(v["kind"] == kind for v in items.values()) else items
+            target[pid] = item
+    return dict(anchors=dict(start=start["point"], station=end["point"]), items=items, reserves=reserves,
                 origin=origin, destination=destination, rail=end["rail"], searchRows=count,
                 searchErrors=errors, needsReview=holds, now=datetime.now(BEIJING))

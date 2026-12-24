@@ -123,13 +123,7 @@ def demo(key, sentence=REQUEST, *, intent=None):
     points = dict(start=discovery["anchors"]["start"], station=end)
     points.update({k: v["point"] for k, v in items.items()})
     provider = BeijingModes(points, key, limit=12)
-    stops = [dict(stopId=k, stay=20 if k in items else 0, queue=0, locked=k not in items,
-                  openingKnown=False, feeFen=None, **business_window(items.get(k, {}), start))
-             for k in points]
-    context = dict(owner="demo", tripId="outing", use="outing", companions="solo", at=start.isoformat())
-    plan = dict(version=1, owner="demo", tripId="outing", baseRevision=0, mode="mixed",
-                origin="manual", departure=start.isoformat(), deadline=deadline.isoformat(),
-                buffer=30 if discovery.get("rail", True) else 10, completed=[], stops=stops, budgetFen=None)
+    plan, context = outing_plan(discovery, items, start, deadline)
     memory = dict(owner="demo", tripId="outing", hypothesisId="synthetic-interest", status="enabled",
                   confirmed=True, revision=1, scope="this_trip", useScope="outing",
                   companionScope="solo", evidenceIds=["synthetic"])
@@ -149,6 +143,17 @@ def demo(key, sentence=REQUEST, *, intent=None):
                                  stay=20, queue=0, stationBuffer=plan["buffer"],
                                  origin=discovery.get("origin", "万宁桥"),
                                  verify=["hours", "entrance", "fees", "queue", "station_access"]))
+
+
+def outing_plan(discovery, items, start, deadline):
+    stops = [dict(stopId=k, stay=20 if k in items else 0, queue=0, locked=k not in items,
+                  openingKnown=False, feeFen=None, **business_window(items.get(k, {}), start))
+             for k in ["start", *items, "station"]]
+    context = dict(owner="demo", tripId="outing", use="outing", companions="solo", at=start.isoformat())
+    plan = dict(version=1, owner="demo", tripId="outing", baseRevision=0, mode="mixed",
+                origin="manual", departure=start.isoformat(), deadline=deadline.isoformat(),
+                buffer=30 if discovery.get("rail", True) else 10, completed=[], stops=stops, budgetFen=None)
+    return plan, context
 
 
 def summary(output):
