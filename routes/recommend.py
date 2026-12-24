@@ -20,14 +20,12 @@ def applicable(h, context, at):
     return any(ids(h.get(key, [])) for key in ("evidenceIds", "basisClaimIds", "feedbackIds"))
 
 
-def recommend(context, candidates, hypotheses, bindings):
-    """Return a single suggestion. No writeback or inference from past visits."""
+def confirmed_features(context, hypotheses, bindings):
+    """Resolve the latest scoped bindings without reading free-form statements."""
     for key in ("owner", "tripId", "use", "companions"):
         if not isinstance(context[key], str) or not context[key].strip():
             raise ValueError("missing context")
     at = instant(context["at"])
-    goals, wishes = ids(context["goals"]), ids(context["wishIds"])
-    required = ids(context.get("requiredIntentIds", []))
     active = set()
     seen = set()
     for h in hypotheses:
@@ -44,7 +42,15 @@ def recommend(context, candidates, hypotheses, bindings):
         if b["owner"] == context["owner"] and (b["hypothesisId"], natural(b["revision"])) in active:
             features[b["feature"]] = {k: b[k] for k in ("feature", "label", "hypothesisId", "revision")}
 
-    seen.clear()
+    return features
+
+
+def recommend(context, candidates, hypotheses, bindings):
+    """Return a single suggestion. No writeback or inference from past visits."""
+    features = confirmed_features(context, hypotheses, bindings)
+    goals, wishes = ids(context["goals"]), ids(context["wishIds"])
+    required = ids(context.get("requiredIntentIds", []))
+    seen = set()
     ranked, excluded = [], []
     for c in candidates:
         key = c["candidateId"]

@@ -16,9 +16,10 @@ class _Selection:
 
 
 def compare_modes(plan, provider, *, max_walk=None, max_transfers=None, prefer="fast"):
-    """Keep early and low-walk prefixes, plus a low-cost one for a capped budget."""
+    """Keep early and low-walk prefixes, plus low-cost or low-transfer options when needed."""
     order = plan["order"]
-    if not 2 <= len(order) <= 8 or plan["mode"] != "mixed" or prefer not in ("fast", "less_walk"):
+    if (not 2 <= len(order) <= 8 or plan["mode"] != "mixed"
+            or prefer not in ("fast", "less_walk", "few_transfers")):
         raise ValueError("invalid mixed itinerary")
     for limit in (max_walk, max_transfers):
         if limit is not None:
@@ -36,11 +37,13 @@ def compare_modes(plan, provider, *, max_walk=None, max_transfers=None, prefer="
             *(ids(stops[k].get("intentIds", [])) for k in order[1:])):
         return dict(result, reason="required_intent")
 
-    def rank(item):
+    def rank(item, priority=prefer):
         route = item["route"]
         time = -route["slack"]
         walk = item["walkMeters"]
-        return ((walk, time) if prefer == "less_walk" else (time, walk)) + (
+        if priority == "few_transfers":
+            return (item["transfers"], time, walk, item["fareFen"] is None, route["knownFen"])
+        return ((walk, time) if priority == "less_walk" else (time, walk)) + (
             item["transfers"], item["fareFen"] is None, route["knownFen"])
 
     frontier = [([], instant(plan["departure"]))]
@@ -78,6 +81,14 @@ def compare_modes(plan, provider, *, max_walk=None, max_transfers=None, prefer="
         candidates.sort(key=rank)
         if index == len(order) - 1:
             result["suggestion"] = candidates[0]
+            fastest = min(candidates, key=lambda c: rank(c, "fast"))
+            chosen = candidates[0]
+            result["versusFastest"] = dict(
+                extraMinutes=fastest["route"]["slack"] - chosen["route"]["slack"],
+                metersSaved=fastest["walkMeters"] - chosen["walkMeters"],
+                transfersSaved=fastest["transfers"] - chosen["transfers"],
+                extraFen=(chosen["fareFen"] - fastest["fareFen"]
+                          if None not in (chosen["fareFen"], fastest["fareFen"]) else None))
             result["alternative"] = next((c for c in candidates[1:] if rank(c) != rank(candidates[0])),
                                          None)
             return result
@@ -85,6 +96,10 @@ def compare_modes(plan, provider, *, max_walk=None, max_transfers=None, prefer="
         early = max(candidates, key=lambda c: c["route"]["slack"])
         easy = min(candidates, key=lambda c: c["walkMeters"])
         keep = [early] if easy is early else [early, easy]
+        if prefer == "few_transfers" or max_transfers is not None:
+            direct = min(candidates, key=lambda c: rank(c, "few_transfers"))
+            if direct not in keep:
+                keep.append(direct)
         if plan["budgetFen"] is not None:
             cheapest = min(candidates, key=lambda c: c["route"]["knownFen"])
             if cheapest not in keep:
