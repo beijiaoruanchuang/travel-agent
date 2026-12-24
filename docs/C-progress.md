@@ -116,3 +116,11 @@ routes/multistop.py 的 optimize(plan, provider) 和 RouteSession.preview_multis
 python -X utf8 -m routes.beijing_multistop 通过 AMAP_WEB_KEY 或隐藏输入运行。独立实测 5 次公开地标定位和 12 次高德定向步行查询。模拟 2026-12-25 14:00 出发，15:45 截止，每站 15 分钟，预留 10 分钟，必去广福观。初始顺序余 15 分钟，调整为万宁桥、荷花市场、广福观、烟袋斜街、银锭桥，步行估计 30 分钟，余 20 分钟。出发前模拟广福观排队增加 35 分钟，原路线超时 15 分钟，跳过荷花市场后步行 9 分钟，余 21 分钟。估时为查询当下快照。未验证真实入口、营业、费用或实际排队，未实走。途中已完成站保护仅用固定样例测试。选择目标为行程保留数，尚未比较可选体验价值。
 
 python -m unittest discover -s tests -v 通过 119/119。tests/test_multistop.py 新增 8 项。未改 Android 或共享协议，未推送，无后台任务。保留原有 8 项换行差异。下一步推进公交与步行分段估时，限制查询规模，和 A 对齐现场版本更新与确认，再以实际步行记录验证。
+
+## 第十六轮 · 北京公交、地铁与步行 · feature/route-creative · 8d0e184
+
+python -X utf8 -m routes.beijing_mixed 通过 AMAP_WEB_KEY 或隐藏输入运行。实际联调 3 次公开地标检索，4 次路径请求，两种偏好复用本轮数据。另做了 2 次地点和 1 次公交接口探针。模拟 2026-12-25 14:00 从银锭桥出发，步行 7 分钟到万宁桥，停留 15 分钟。目标 16:00 前抵达北京南站并留 30 分钟。快到和少走路均选 8 号线什刹海到永定门外换 14 号线至北京南站，第二段含步行 41 分钟，预计 15:03 到站，交通费估计 4 元，全程步行 1155 米，扣缓冲后余 27 分钟。备选公交转 4 号线，第二段 58 分钟，预计 15:20 到，交通费估计 5 元，步行 1167 米，余 10 分钟。存在 no_transit 和 unsupported_transit_result，候选不完整。车站为地标，未实测站内步行、安检或乘车，未核实站点费用和营业，整体状态 unknown。
+
+routes/mixed.py 的 compare_modes 要求 mode=mixed，固定当前顺序，最多 6 个中间站。max_walk 单位米，max_transfers 是各段内部换乘数之和，prefer 可选 fast 和 less_walk。累计预算以分计，硬预算下未知费用不放行。每步保留早到、少步行，限预算时另保留最廉价前缀。可能漏解，不能证明全局最优。routes/transit.py 按北京时间出发分钟查询公交，步行按当前估时，默认最多 26 次路径请求，演示限 5 次。仅用单次内存缓存。参见[高德路径规划 2.0](https://lbs.amap.com/api/webservice/guide/api/newroute)。本次观察到方案级 cost.transit_fee，无该字段记未知。多条候选车次无法明确对应时舍弃该方案。
+
+python -m unittest discover -s tests -v 通过 128/128，新增 tests/test_mixed.py 9 项。未改 Android、共享协议或其他分支，未推送，未保存凭据，无后台任务。原 8 项换行差异保留。下一步用少量候选站序进行交通复核，接已确认的情境偏好，并验证高德多线路分段与真实进站耗时。
