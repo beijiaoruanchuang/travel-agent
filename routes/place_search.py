@@ -17,7 +17,7 @@ def text(value):
     return value.strip() or None if isinstance(value, str) else None
 
 
-def search_page(city, keyword, key, *, page=1, size=10, details=True):
+def search_page(city, keyword, key, *, page=1, size=10, details=True, center=None):
     if not text(key):
         raise SearchError("missing_key")
     if not text(city) or not text(keyword) or len(keyword) > 80:
@@ -26,11 +26,20 @@ def search_page(city, keyword, key, *, page=1, size=10, details=True):
         raise ValueError("invalid page or size")
     params = dict(key=key.strip(), keywords=keyword.strip(), region=city.strip(),
                   city_limit="true", page_size=size, page_num=page)
+    endpoint = "text"
+    if center is not None:
+        from .amap import _point
+        location = _point(center)
+        if not location:
+            raise ValueError("invalid search center")
+        endpoint = "around"
+        params = dict(key=key.strip(), location=location, radius=1800, keywords=keyword.strip(),
+                      sortrule="distance", page_size=size, page_num=page)
     if details:
         params["show_fields"] = "business"
     conn = HTTPSConnection("restapi.amap.com", timeout=8)
     try:
-        conn.request("GET", "/v5/place/text?" + urlencode(params))
+        conn.request("GET", "/v5/place/" + endpoint + "?" + urlencode(params))
         response = conn.getresponse()
         if response.status != 200:
             raise SearchError("http_error")

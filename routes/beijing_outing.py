@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from itertools import permutations
 
 from .beijing_mixed import station
+from .beijing_places import nearby
 from .city_walk import business_window, discover
 from .experience_graph import GRAPH
 from .personalized import _resolve, transport
@@ -69,7 +70,8 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
             result = transport(dict(plan, order=order), LocalWalk(provider), context, hypotheses, bindings,
                                prefer=None if prefer == "none" else prefer)
             choice = result["suggestion"]
-            names = ["万宁桥", *(items[k]["place"] for k in group), "北京南站"]
+            names = [intent.get("origin", "万宁桥"), *(items[k]["place"] for k in group),
+                     intent.get("destination", "北京南站")]
             trial = dict(names=names, rejected=result["rejected"])
             trials.append(trial)
             if not choice:
@@ -95,7 +97,9 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                                     reason="direct_return" if not group else
                                     "confirmed_interest" if matches else "local_visit")))
     pool.sort(key=lambda row: row[0])
+    selected = {v["category"] for v in pool[0][1]["visits"]} if pool else set()
     return dict(status="preview_only", suggestion=pool[0][1] if pool else None,
+                unmetWishes=sorted(wishes - selected),
                 unmetRequired=sorted(must) if not pool else [],
                 alternative=pool[1][1] if len(pool) > 1 else None, trials=trials)
 
@@ -103,12 +107,16 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
 def demo(key, sentence=REQUEST, *, intent=None):
     if intent:
         timing(intent, datetime.now(BEIJING))
-    discovery = discover(key, quick=True)
+    dynamic = intent and ("origin" in intent or any(k in intent for k in TAGS.keys() - {"bookstore", "cafe"}))
+    discovery = nearby(intent, key) if dynamic else discover(key, quick=True)
     if "reason" in discovery:
         return discovery
     start, deadline = (timing(intent, discovery["now"]) if intent else schedule(sentence, discovery["now"]))
-    time.sleep(1.1)
-    end = station(key)
+    if dynamic:
+        end = discovery["anchors"]["station"]
+    else:
+        time.sleep(1.1)
+        end = station(key)
     if not end:
         return dict(reason="unmatched_station", suggestion=None)
     items = discovery["items"]
@@ -121,7 +129,7 @@ def demo(key, sentence=REQUEST, *, intent=None):
     context = dict(owner="demo", tripId="outing", use="outing", companions="solo", at=start.isoformat())
     plan = dict(version=1, owner="demo", tripId="outing", baseRevision=0, mode="mixed",
                 origin="manual", departure=start.isoformat(), deadline=deadline.isoformat(),
-                buffer=30, completed=[], stops=stops, budgetFen=None)
+                buffer=30 if discovery.get("rail", True) else 10, completed=[], stops=stops, budgetFen=None)
     memory = dict(owner="demo", tripId="outing", hypothesisId="synthetic-interest", status="enabled",
                   confirmed=True, revision=1, scope="this_trip", useScope="outing",
                   companionScope="solo", evidenceIds=["synthetic"])
@@ -138,24 +146,30 @@ def demo(key, sentence=REQUEST, *, intent=None):
                 searchRows=discovery["searchRows"], searchErrors=discovery["searchErrors"],
                 shortlisted=len(items), queries=len(provider.cache), errors=sorted(provider.errors),
                 assumptions=dict(syntheticMemory=True, departure=plan["departure"], deadline=plan["deadline"],
-                                 stay=20, queue=0, stationBuffer=30, origin="万宁桥",
+                                 stay=20, queue=0, stationBuffer=plan["buffer"],
+                                 origin=discovery.get("origin", "万宁桥"),
                                  verify=["hours", "entrance", "fees", "queue", "station_access"]))
 
 
 def summary(output):
     if "assumptions" not in output:
+        if output.get("reason") == "ambiguous":
+            hints = [" ".join(str(o[k]) for k in ("district", "address") if o[k]) for o in output["options"]]
+            return f"{output['name']} 有多个同名地点，请在名称前加行政区或补充分店名。\n" + "\n".join(hints)
+        if output.get("reason") == "search_failed":
+            return "地点检索服务暂不可用，未生成路线。"
         return "未能确认起点或终点，请核对地图地点。"
     settings = output["assumptions"]
     source = "高德地图估时" if output["source"] == BeijingModes.source else "模拟交通数据"
     lines = [output["request"], f"北京演示 · {source}，模拟偏好与停留条件",
-             f"万宁桥 {settings['departure'][11:16]} 出发，每站停留 20 分钟，假设无需排队，预留 30 分钟进站。"]
+             f"{settings['origin']} {settings['departure'][11:16]} 出发，每站停留 20 分钟，假设无需排队，"
+             f"预留 {settings['stationBuffer']} 分钟缓冲。"]
     base = output["suggestion"]
     if output.get("intent"):
         intent = output["intent"]
         labels = {"must": "必去", "avoid": "不去", "wish": "想去"}
         preferences = {"fast": "最快到达", "less_walk": "少走路", "few_transfers": "少换乘"}
-        details = [labels[intent[k]] + word for k, word in (("bookstore", "书店"), ("cafe", "咖啡馆"))
-                   if intent[k] in labels]
+        details = [labels[intent[k]] + word for k, word in TAGS.items() if intent.get(k) in labels]
         if intent["prefer"] in preferences:
             details.append(preferences[intent["prefer"]])
         lines.append("本次要求 · " + "、".join([settings["deadline"][:16].replace("T", " ") + " 前到站", *details]))
@@ -177,13 +191,16 @@ def summary(output):
         lines.append(("推荐" if output.get("intent") else label) + " · " + " → ".join(pick["names"]))
         fare = "票价待核实" if pick["fareFen"] is None else f"预计交通费 {pick['fareFen']/100:g} 元"
         lines.append(f"预计 {pick['arrival'][11:16]} 到站，步行 {pick['walkMeters']} 米，"
-                     f"{fare}，扣除进站缓冲还余 {pick['route']['slack']} 分钟。")
+                     f"{fare}，扣除缓冲还余 {pick['route']['slack']} 分钟。")
         for leg in pick["route"]["legs"]:
             for line in leg["lines"]:
                 lines.append(f"  {line['line']} · {line['board']} → {line['alight']}")
+    if output.get("unmetWishes"):
+        missing = "、".join(TAGS[k] for k in output["unmetWishes"])
+        lines.append(f"可选体验 {missing} 未能安排，当前候选中没有找到合适组合。")
     if output["errors"] or output["searchErrors"]:
         lines.append("部分地图结果不可用，比较范围有限。")
-    lines.append("营业、排队、入口及实际进站耗时需另行核实。")
+    lines.append("营业、排队、入口及到达终点后的耗时需另行核实。")
     return "\n".join(lines)
 
 
