@@ -5,7 +5,7 @@ from datetime import datetime
 from .city_walk import shortlist
 from .experience_graph import canonical
 from .outing_intent import TAGS
-from .place_search import SearchError, search_page
+from .place_search import SearchError, search_page, text
 from .transit import BEIJING
 
 TYPES = {"bookstore": {"书店"}, "cafe": {"咖啡厅", "咖啡馆", "咖啡店"},
@@ -35,7 +35,10 @@ def resolve(name, key):
             raise ValueError
     except (KeyError, ValueError, AttributeError):
         return dict(reason="invalid_location", name=name)
+    tags = set((text(row.get("type")) or "").split(";"))
     return dict(id=pid, point=dict(crs="GCJ-02", lon=lon, lat=lat),
+                place=text(row.get("name")), district=text(row.get("adname")), address=text(row.get("address")),
+                kind=next((k for k, labels in TYPES.items() if tags & labels), "place"),
                 rail="火车站" in (row.get("type") or "").split(";"))
 
 
@@ -77,5 +80,6 @@ def nearby(intent, key):
             target = reserves if any(v["kind"] == kind for v in items.values()) else items
             target[pid] = item
     return dict(anchors=dict(start=start["point"], station=end["point"]), items=items, reserves=reserves,
+                endpointIds=(start["id"], end["id"]),
                 origin=origin, destination=destination, rail=end["rail"], searchRows=count,
                 searchErrors=errors, needsReview=holds, now=datetime.now(BEIJING))

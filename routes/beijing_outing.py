@@ -52,20 +52,22 @@ class LocalWalk:
 
 def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None):
     intent = intent or {}
-    must = {k for k in TAGS if intent.get(k) == "must"}
-    wishes = {k for k in TAGS if intent.get(k) == "wish"}
+    must = {k for k in (*TAGS, "place") if intent.get(k) == "must"}
+    wishes = {k for k in (*TAGS, "place") if intent.get(k) == "wish"}
     prefer = intent.get("prefer")
     features = _resolve(plan, context, hypotheses, bindings)
     start = instant(plan["departure"])
     evidence = {k: GRAPH.lookup(item, start.date()) for k, item in items.items()}
     keys = [k for k in items if not evidence[k]["hold"] and intent.get(items[k]["kind"]) != "avoid"]
-    if len(keys) > 2:
-        raise ValueError("expected at most two shortlisted venues")
+    if len(keys) > 3:
+        raise ValueError("最多支持三个中途站。")
     pool, trials = [], []
     for n in range(len(keys) + 1):
         for group in permutations(keys, n):
             kinds = {items[k]["kind"] for k in group}
-            if not must <= kinds:
+            if not must <= kinds or not set(context.get("retain", ())).issubset(group):
+                continue
+            if context.get("sequence") and tuple(context["sequence"]) != group:
                 continue
             order = ["start", *group, "station"]
             result = transport(dict(plan, order=order), LocalWalk(provider), context, hypotheses, bindings,
@@ -90,6 +92,8 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                       "few_transfers": choice["transfers"]}[priority]
             rank = (not group, -len(wishes & kinds), -len(matches), metric,
                     -route["slack"], choice["walkMeters"], group)
+            if context.get("repair"):
+                rank = (metric, *rank)
             visits = [dict(place=items[k]["place"], category=items[k]["kind"],
                            sourceId=k, evidence=evidence[k]["evidence"],
                            reference=GRAPH.reference(items[k], start.date()),

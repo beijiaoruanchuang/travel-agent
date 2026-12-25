@@ -43,6 +43,13 @@ class AmapWalking:
         self._points = {k: _point(v) for k, v in points.items()}
         self._key = key
 
+    def add_point(self, pid, point):
+        value = _point(point)
+        if not value or self._points.get(pid, value) != value:
+            raise ValueError("地点坐标无效或已变更。")
+        self._points[pid] = value
+        return value
+
     def query(self, start, end, mode, departure):
         # Walking duration is a current estimate, not a forecast at departure.
         if mode != "walk":

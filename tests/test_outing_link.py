@@ -121,6 +121,16 @@ class ConnectedOuting(unittest.TestCase):
         file.read_text.return_value = json.dumps(dict(data, hypotheses=[], revision=2))
         self.assertFalse(reader.read().bindings)
 
+    def test_memory_change_cancels_pending_repair(self):
+        with self.assertRaisesRegex(ValueError, "接受建议"):
+            self.session.edit("步行最多100米", 0, "limit")
+        self.service.revision = 2
+        self.h.update(status="disabled", revision=2)
+        self.session.current()
+        with self.assertRaisesRegex(ValueError, "没有待确认"):
+            self.session.edit("接受建议", 1, "accept")
+        self.assertIsNone(self.session.current()["maxWalk"])
+
     def test_memory_change_during_plan(self):
         self.service.get.return_value = dict(self.h, owner="wrong")
         with self.assertRaisesRegex(ValueError, "MEMORY_SCOPE_MISMATCH"):

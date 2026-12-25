@@ -8,7 +8,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .beijing_outing import outing_plan, preview, summary
-from .beijing_places import nearby
+from .beijing_places import nearby, resolve
+from .place_search import SearchError
+from .opinions import redact
 from .evidence_cli import key
 from .outing_intent import TAGS, extract, timing
 from .outing_evidence import add_options, attach_tips, notes, reviewer
@@ -82,7 +84,7 @@ def single_change(text, state, catalog):
     visit = re.fullmatch(r"(公园|咖啡馆?|书店|博物馆|美术馆|茶馆)?(?:停留|待|逛)([1-9]\d{0,2})分钟", text)
     if visit:
         matching = [v for v in state["pick"]["visits"]
-                    if not visit[1] or TAGS[v["category"]] in visit[1]]
+                    if not visit[1] or TAGS.get(v["category"], "地点") in visit[1]]
         if len(matching) != 1:
             raise ValueError("请指明哪一站要调整停留时长。")
         category = matching[0]["category"]
@@ -111,12 +113,12 @@ def single_change(text, state, catalog):
     named = re.fullmatch(r"换(?:一个|一家|个|家)(公园|咖啡馆?|书店|博物馆|美术馆|茶馆)", text)
     if subject or named:
         word = (subject or named).group(1)
-        visits = [v for v in state["pick"]["visits"] if not word or TAGS[v["category"]] in word]
+        visits = [v for v in state["pick"]["visits"] if not word or TAGS.get(v["category"], "地点") in word]
         if len(visits) != 1:
             raise ValueError("请指定当前路线中的一站，例如“换一家书店”。")
         visit = visits[0]
         old = visit["sourceId"]
-        new = next((k for k, row in catalog.items() if k not in state["active"]
+        new = next((k for k, row in catalog.items() if k in state["pool"] and k not in state["active"]
                     and k not in state["excluded"] and row["kind"] == visit["category"]
                     and row["place"] != visit["place"]), None)
         if not new:
@@ -127,13 +129,20 @@ def single_change(text, state, catalog):
     raise ValueError("没能完整识别修改。可以试试“和朋友一起，少换乘”或“博物馆停留60分钟”。")
 
 
+class NoRoute(ValueError):
+    pass
+
+
 class OutingSession:
     """Single-writer preview with immutable receipts and bounded map snapshot lifetime."""
     def __init__(self, discovery, intent, provider, *, clock=time.monotonic, review=None,
-                 memory=None, contributions=None):
+                 memory=None, contributions=None, locate=None):
         self.discovery = discovery
         self.catalog = {**discovery["items"], **discovery["reserves"]}
         self.provider = provider
+        self.locate = locate
+        self.search_count = 0
+        self.pending = None
         self.review = review
         self.memory = memory
         self.snapshot = memory.read() if memory else None
@@ -143,15 +152,17 @@ class OutingSession:
         self.revision = 0
         start, deadline = timing(intent, discovery["now"])
         self.state = dict(intent=deepcopy(intent), start=start, deadline=deadline,
-                          companions="solo", maxWalk=None, stays={},
-                          active=list(discovery["items"]), excluded=set())
+                          companions="solo", maxWalk=None, stays={}, sequence=(),
+                          active=list(discovery["items"]), excluded=set(), pool=set(self.catalog))
         self.state["pick"] = self._plan(self.state)
 
-    def _plan(self, state, snapshot=None):
+    def _plan(self, state, snapshot=None, *, repair=False):
         snapshot = snapshot or self.snapshot
         items = {k: self.catalog[k] for k in state["active"]}
         plan, context = outing_plan(self.discovery, items, state["start"], state["deadline"])
-        context.update(companions=state["companions"], maxWalk=state["maxWalk"])
+        context.update(companions=state["companions"], maxWalk=state["maxWalk"],
+                       sequence=state.get("confirmOrder", state["sequence"]),
+                       repair=repair, retain=state.get("retain", ()))
         for stop in plan["stops"]:
             if stop["stopId"] in items:
                 kind = items[stop["stopId"]]["kind"]
@@ -164,8 +175,8 @@ class OutingSession:
         pick = preview(plan, context, items, self.provider, hypotheses, bindings,
                        intent=state["intent"])["suggestion"]
         if not pick:
-            raise ValueError("未找到可行路线，请检查步行上限、必去站、停留时长和截止时间。")
-        if self.review:
+            raise NoRoute("未找到可行路线，请检查步行上限、必去站、停留时长和截止时间。")
+        if self.review and not repair:
             self.review.attach(pick, items)
         if self.memory and self.memory.read() != snapshot:
             raise ValueError("MEMORY_CHANGED")
@@ -183,6 +194,7 @@ class OutingSession:
             raise ValueError("MEMORY_SCOPE_MISMATCH")
         self.state["pick"] = self._plan(self.state, latest)
         self.snapshot = latest
+        self.pending = None
         self.revision += 1
         self.receipts.clear()
         for prior in self.history:
@@ -206,6 +218,128 @@ class OutingSession:
                     memoryRevision=self.snapshot.revision if self.snapshot else None,
                     queries=len(self.provider.cache), errors=sorted(self.provider.errors))
 
+    def _change(self, text, draft):
+        for visit in draft["pick"]["visits"]:
+            name, kind = visit["place"], visit["category"]
+            if text in (f"移除{name}", f"{name}改为可选"):
+                if sum(v["place"] == name for v in draft["pick"]["visits"]) != 1:
+                    raise ValueError("需要先确认同名地点。")
+                if text == f"{name}改为可选":
+                    draft["intent"][kind] = "wish"
+                    return "release"
+                if draft["intent"].get(kind) == "must":
+                    raise ValueError(f"请先输入“{name}改为可选”解除必去要求。")
+                draft["intent"][kind] = "avoid"
+                draft["active"].remove(visit["sourceId"])
+                draft["sequence"] = tuple(k for k in draft["sequence"] if k != visit["sourceId"])
+                draft["stays"].pop(kind, None)
+                return "remove"
+            if text.startswith(name) and re.fullmatch(r"停留[1-9]\d{0,2}分钟", text[len(name):]):
+                if sum(v["place"] == name for v in draft["pick"]["visits"]) != 1:
+                    raise ValueError("需要先确认同名地点。")
+                draft["stays"][kind] = int(text[len(name) + 2:-2])
+                return "stay:" + kind
+        if text == "恢复自动排序":
+            draft["sequence"] = ()
+            return "sequence"
+        if text.startswith("先去") and "再去" in text:
+            names = re.split(r"[，,]?再去", text[2:])
+            visits = draft["pick"]["visits"]
+            by_name = {v["place"]: v["sourceId"] for v in visits}
+            if len(names) != len(visits) or len(set(names)) != len(names) or set(names) != set(by_name):
+                raise ValueError("请按顺序列出当前所有中途站的完整名称。")
+            draft["sequence"] = tuple(by_name[n] for n in names)
+            return "sequence"
+        add = re.fullmatch(r"(?:加入|再去|加一站)[：:]?(.+)", text)
+        swap = re.fullmatch(r"把(.+?)换成(.+)", text)
+        if not add and not swap:
+            action = change(text, draft, self.catalog)
+            draft["sequence"] = tuple(k for k in draft["sequence"]
+                                      if draft["intent"].get(self.catalog[k]["kind"]) != "avoid")
+            if isinstance(action, tuple) and draft["sequence"]:
+                _, old, new = action
+                draft["sequence"] = tuple(new if k == old else k for k in draft["sequence"])
+            return action
+        visits = draft["pick"]["visits"]
+        old = None
+        if swap:
+            matches = [v["sourceId"] for v in visits if v["place"] == swap[1]]
+            if len(matches) != 1:
+                raise ValueError("请指定当前路线中要替换的完整地点名。")
+            old = matches[0]
+        name = (add[1] if add else swap[2]).strip()
+        if (not re.fullmatch(r"[\w·（）() -]{2,40}", name) or redact(name) != name
+                or re.search(r"我家|住址|家里|宿舍|公司$|\d+室|\d{6}|然后|再去|同时|必须|不要", name)):
+            raise ValueError("请单独输入公开地点名。")
+        if not self.locate or self.search_count >= 6:
+            raise ValueError("本次会话无法继续检索新地点。")
+        self.search_count += 1
+        try:
+            row = self.locate(name)
+        except SearchError:
+            raise ValueError("地点检索暂不可用。") from None
+        if row.get("reason") == "ambiguous":
+            raise ValueError(summary(row))
+        if "reason" in row or not row.get("place") or re.search("暂停营业|已关闭|不对外开放|停业装修", row["place"]):
+            raise ValueError("未确认该地点，请核对地图全名。")
+        pid, kind = "poi-" + row["id"], row["kind"]
+        active = [k for k in draft["active"] if draft["intent"].get(self.catalog[k]["kind"]) != "avoid"]
+        if row["id"] in self.discovery.get("endpointIds", ()) or pid in active:
+            raise ValueError("地点已在行程候选中。")
+        if old and kind != self.catalog[old]["kind"]:
+            raise ValueError("请替换为同类地点，保留原类别要求。")
+        if old:
+            active.remove(old)
+            draft["excluded"].add(old)
+        if len(active) >= 3 or any(self.catalog[k]["kind"] == kind for k in active):
+            raise ValueError("最多三站，每类一站。请用“把原地点换成新地点”。")
+        self.provider.add_point(pid, row["point"])
+        self.catalog.setdefault(pid, dict(row, providerId=row["id"]))
+        draft["pool"].add(pid)
+        draft["retain"] = {v["sourceId"] for v in visits if v["sourceId"] != old}
+        draft["active"] = [*active, pid]
+        draft["intent"][kind] = "must"
+        if draft["sequence"]:
+            draft["sequence"] = (tuple(pid if k == old else k for k in draft["sequence"])
+                                 if old else (*draft["sequence"], pid))
+        return "named"
+
+    def _suggest(self, draft):
+        # Relax only one constraint per trial. Never apply the probe to the live state.
+        for field in ("maxWalk", "deadline"):
+            if field == "maxWalk" and draft[field] is None:
+                continue
+            probe = deepcopy(draft)
+            if field == "deadline":
+                probe[field] = draft[field].replace(hour=23, minute=59)
+                probe["intent"]["prefer"] = "fast"
+            else:
+                probe[field] = None
+                probe["intent"]["prefer"] = "less_walk"
+            try:
+                pick = self._plan(probe, repair=True)
+            except NoRoute:
+                continue
+            candidate = deepcopy(draft)
+            if field == "deadline":
+                limit = probe[field] - timedelta(minutes=pick["route"]["slack"])
+                if limit <= draft[field]:
+                    continue
+                candidate[field] = limit
+                candidate["intent"]["deadline"] = limit.strftime("%H:%M")
+                extra = int((limit - draft[field]).total_seconds() / 60)
+                hint = f"截止时间推迟 {extra} 分钟至 {limit:%H:%M}，扣除缓冲后无余量"
+                if self.discovery.get("rail", True):
+                    hint += "，请先核对车次，车票不会自动改签"
+            else:
+                if pick["walkMeters"] <= draft[field]:
+                    continue
+                candidate[field] = pick["walkMeters"]
+                hint = f"步行上限放宽到 {candidate[field]} 米"
+            candidate["confirmOrder"] = tuple(pick["route"]["order"][1:-1])
+            self.pending = candidate
+            raise ValueError(f"当前候选未找到可行路线。可将{hint}，预计经过{' → '.join(pick['names'])}。输入“接受建议”重算。")
+
     def edit(self, text, revision, operation_id):
         self._refresh()
         if not isinstance(operation_id, str) or not operation_id.strip():
@@ -219,7 +353,13 @@ class OutingSession:
         if revision != self.revision:
             raise ValueError("REVISION_CONFLICT")
         draft = deepcopy(self.state)
-        action = change(text, draft, self.catalog)
+        pending, self.pending = self.pending, None
+        if text == "接受建议":
+            if pending is None:
+                raise ValueError("当前没有待确认的建议。")
+            draft, action = pending, "combined"
+        else:
+            action = self._change(text, draft)
         if action == "undo":
             if not self.history:
                 raise ValueError("没有可撤销的修改。")
@@ -242,12 +382,17 @@ class OutingSession:
                 if new not in draft["pick"]["route"]["order"]:
                     raise ValueError("替代地点无法排入当前行程，保留原路线。")
             else:
-                draft["pick"] = self._plan(draft)
-                if action.startswith("stay:") or action == "combined":
-                    selected = {v["category"] for v in draft["pick"]["visits"]}
-                    if any(k not in selected and self.state["stays"].get(k) != value
-                           for k, value in draft["stays"].items()):
-                        raise ValueError("调整停留时间后无法保留该站，未修改。")
+                for v in self.state["pick"]["visits"]:
+                    k = v["category"]
+                    if k in draft["stays"] and draft["stays"][k] != self.state["stays"].get(k):
+                        draft.setdefault("retain", set()).add(v["sourceId"])
+                try:
+                    draft["pick"] = self._plan(draft)
+                except NoRoute:
+                    self._suggest(draft)
+                    raise
+                draft.pop("retain", None)
+                draft.pop("confirmOrder", None)
             self.history.append(self.state)
         previous = self.state["pick"]
         self.state = draft
@@ -328,7 +473,8 @@ def main():
         points.update({k: row["point"] for k, row in discovery[group].items()})
     contributions = (lambda: json.loads(args.tips_file.read_text(encoding="utf-8-sig"))) if args.tips_file else None
     session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32), review=review,
-                            contributions=contributions, memory=memory)
+                            contributions=contributions, memory=memory, locate=lambda name: resolve(name, token))
+    print("点名加入或替换时，仅向高德检索公开地点名。请勿输入私人地址。")
     print(f"出发前预览 · {session.state['start']:%Y-%m-%d %H:%M} 出发，每站模拟停留 20 分钟，"
           f"假设无排队，预留 {30 if discovery['rail'] else 10} 分钟。营业与入口待核实。")
     display(session.current())

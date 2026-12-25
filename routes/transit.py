@@ -53,6 +53,9 @@ class BeijingModes:
         self.cache = {}
         self.errors = set()
 
+    def add_point(self, pid, point):
+        self.points[pid] = self.walk.add_point(pid, point)
+
     def _load(self, a, b, at, transit):
         cache_key = (a, b, at if transit else None)
         if cache_key in self.cache:
