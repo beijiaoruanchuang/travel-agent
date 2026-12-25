@@ -1,0 +1,117 @@
+[
+  {
+    "place": "北京荷田书苑",
+    "district": "西城区",
+    "address": "大石碑胡同15号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv105pnpagenumpv1.html",
+    "reviewed": "2026-12-23",
+    "state": "conflict",
+    "feature": "bookstore",
+    "activity": "书店服务待复核，区政府资料列为住宿服务",
+    "markers": [
+      "住宿服务"
+    ]
+  },
+  {
+    "place": "鲁迅书店",
+    "district": "西城区",
+    "address": "宫门口二条19号",
+    "url": "https://www.beijing.gov.cn/ywdt/gqrd/202404/t20240423_3632806.html",
+    "published": "2024-04-23",
+    "reviewed": "2026-12-23",
+    "state": "historical",
+    "feature": "craft",
+    "activity": "查找文创展销区，先确认现状",
+    "markers": [
+      "文创展销"
+    ]
+  },
+  {
+    "place": "广福观",
+    "district": "西城区",
+    "address": "烟袋斜街37号",
+    "url": "https://www.bjxch.gov.cn/zt/schjmp/xxxq/pnidpv932670.html",
+    "published": "2026-05-27",
+    "reviewed": "2026-12-23",
+    "state": "reviewed",
+    "feature": "lettering",
+    "activity": "观察山门石刻题字",
+    "markers": [
+      "石门额"
+    ],
+    "expires": "2027-03-23"
+  },
+  {
+    "place": "望京体育公园",
+    "district": "朝阳区",
+    "address": "望京湖光中街",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738618.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "jogging",
+    "activity": "沿慢跑道走一段，留意沿途的雕塑和花架。设施以现场为准。",
+    "markers": ["慢跑道", "雕塑", "花架"]
+  },
+  {
+    "place": "和趣园",
+    "district": "朝阳区",
+    "address": "望京街10号",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738634.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "rest",
+    "activity": "园林局将望京SOHO和趣园列为社区公园，可考虑短暂休息。名录有望京街、望京东街两种写法，请核对入口。",
+    "markers": ["社区公园"]
+  },
+  {
+    "place": "望京伯爵城中央公园",
+    "district": "朝阳区",
+    "address": "望京街7号",
+    "url": "https://gs.ctrip.com/html5/you/sight/beijing1/4679211.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "trees",
+    "activity": "携程景点介绍提到多种树木，可沿途找找不同的树形。页面地址与地图写法不同，先核对入口和开放情况。",
+    "markers": ["羽毛球"]
+  },
+  {
+    "place": "新华书店(地安门店)",
+    "district": "东城区",
+    "address": "地安门外大街156号",
+    "url": "https://xinwen.bjd.com.cn/content/s68c2db40e4b02424b0c012e8.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "central_axis",
+    "activity": "北京日报报道的为宝书局有中轴线主题读物。地图与政府资料的行政区不一致，请核对门牌和店名。",
+    "markers": ["为宝书局"]
+  },
+  {
+    "place": "中国钱币博物馆",
+    "district": "西城区",
+    "address": "西交民巷17号",
+    "url": "https://wwj.beijing.gov.cn/bjww/362771/362773/743761773/index.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "coin_history",
+    "activity": "时间紧可先看二层古代钱币，比较不同朝代的造型；有余量再上三层看近代钱币。出发前核对预约和开放安排。",
+    "markers": ["中国古代钱币陈列", "中国近代钱币陈列"]
+  },
+  {
+    "place": "大千画廊美术馆",
+    "district": "西城区",
+    "address": "南新华街11号",
+    "url": "https://s.visitbeijing.com.cn/index.php/attraction/120399",
+    "districtSource": "https://www.beijing.gov.cn/gongkai/zfxxgk/zfxxgknb/2010nb/qzf/202009/t20200929_2102770.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "painting",
+    "activity": "认准琉璃厂南新华街馆。若有书画展，挑两幅作品对比用墨和留白。先核对当日展讯，避免误用其他馆的展期。",
+    "markers": ["琉璃厂", "南新华街11号"]
+  }
+]
