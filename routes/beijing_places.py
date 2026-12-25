@@ -18,9 +18,9 @@ def beijing(row):
     return len(code) == 6 and code.startswith("11") and code.isdecimal()
 
 
-def resolve(name, key):
+def resolve(name, key, *, details=False):
     time.sleep(1.1)
-    rows = search_page("北京市", name, key, details=False, size=25)
+    rows = search_page("北京市", name, key, details=details, size=25)
     matches = {r["id"]: r for r in rows if r.get("id") and beijing(r)
                and canonical(name) in (canonical(r.get("name")),
                                        canonical(r.get("adname")) + canonical(r.get("name")))}
@@ -36,7 +36,10 @@ def resolve(name, key):
     except (KeyError, ValueError, AttributeError):
         return dict(reason="invalid_location", name=name)
     tags = set((text(row.get("type")) or "").split(";"))
+    business = row.get("business")
     return dict(id=pid, point=dict(crs="GCJ-02", lon=lon, lat=lat),
+                hours=text(business.get("opentime_today")) if isinstance(business, dict) else None,
+                hoursDate=datetime.now(BEIJING).date().isoformat(),
                 place=text(row.get("name")), district=text(row.get("adname")), address=text(row.get("address")),
                 kind=next((k for k, labels in TYPES.items() if tags & labels), "place"),
                 rail="火车站" in (row.get("type") or "").split(";"))
