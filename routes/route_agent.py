@@ -5,9 +5,11 @@ from uuid import uuid4
 
 from .mixed import compare_modes
 from .planner import evaluate
-from .providers import natural
+from .providers import instant, natural
 from .beijing_outing import LocalWalk, outing_plan
 from .outing_windows import apply_window
+from .route_view import map_view, change_card
+from .recommend import applicable
 
 
 def calculate(plan, provider):
@@ -46,6 +48,7 @@ class RouteAgent:
         self.preview = {}
         self.operations = {}
         self.check_session = None
+        self.refresh_required = False
         if (not all(isinstance(x, str) and x.strip() for x in self.scope)
                 or len(self.catalog) != len(plan["stops"]) or self.start == self.end):
             raise ValueError("INVALID_SCOPE_OR_CATALOG")
@@ -62,16 +65,29 @@ class RouteAgent:
         state = session.state
         order = pick["route"]["order"]
         items = {k: session.catalog[k] for k in state["active"]}
+        points = dict(session.discovery.get("anchors", {}))
+        points.update({k: item.get("point") for k, item in session.catalog.items()})
         plan, _ = outing_plan(session.discovery, items, state["start"], state["deadline"])
         plan.update(owner=owner, tripId=trip_id, order=order, budgetFen=budget_fen, maxWalk=state["maxWalk"],
                     prefer=pick["decision"]["preference"], completed=[p["sourceId"] for p in view["progress"][:-1]])
         plan["stops"][0].update(stopId=order[0], place=pick["names"][0])
         plan["stops"][-1].update(place=pick["names"][-1], feeFen=0, openingKnown=True)
+        basis = list(pick["basis"])
+        if pick["decision"]["basis"]:
+            basis.append(pick["decision"]["basis"])
+        plan.update(progress=view["progress"], companions=state["companions"], dependencies=basis,
+                    preferenceSource=pick["decision"]["source"], sequence=list(state["sequence"]))
+        for stop in plan["stops"]:
+            stop["point"] = points.get(stop["stopId"])
         for stop in plan["stops"][1:-1]:
             key = stop["stopId"]
             item = items[key]
             kind = item["kind"]
-            stop.update(place=item["place"], stay=state["stays"].get(kind, 20),
+            stop.update(place=item["place"], kind=kind, stay=state["stays"].get(kind, 20),
+                        district=item.get("district"), address=item.get("address"),
+                        requested=state["intent"].get(kind, "none"),
+                        manualHours=[v.isoformat() for v in state["hours"].get(key, ())],
+                        hours=item.get("hours"), hoursDate=item.get("hoursDate"),
                         locked=state["intent"].get(kind) == "must" or key in state["bookings"],
                         reserved=key in state["bookings"], feeFen=(fees or {}).get(key))
             if key in state["bookings"]:
@@ -98,15 +114,35 @@ class RouteAgent:
         trip = saved["trip"]
         if not trip or (trip["owner"], trip["tripId"]) != (owner, trip_id):
             raise ValueError("TRIP_NOT_FOUND")
-        if trip["memoryRevision"] != service.revision:
-            raise ValueError("REFRESH_MEMORY_BEFORE_REPLAN")
+        if trip["status"] == "finished":
+            raise ValueError("TRIP_FINISHED")
+        revision = service.revision
         plan = {k: v for k, v in trip.items() if k not in (
             "route", "budget", "proposalId", "memoryRevision", "status")}
+        valid = []
+        for dep in trip.get("dependencies", []):
+            try:
+                row = service.get("hypotheses", dep["hypothesisId"], owner=owner)
+            except Exception as exc:
+                if getattr(exc, "code", None) != "NOT_FOUND":
+                    raise ValueError("MEMORY_UNAVAILABLE") from None
+                continue
+            ctx = dict(owner=owner, tripId=trip_id, companions=trip["companions"], use="outing")
+            if (row.get("hypothesisId") == dep["hypothesisId"] and row["revision"] == dep["revision"]
+                    and applicable(row, ctx, instant(plan["departure"]))):
+                valid.append(dep)
+        invalid = valid != trip.get("dependencies", []) or (
+            "dependencies" not in trip and trip["memoryRevision"] != revision)
+        if invalid and trip.get("preferenceSource") != "explicit" and not any(
+                d["feature"] == trip.get("prefer") for d in valid):
+            plan.update(prefer="fast", preferenceSource="default")
+        plan["dependencies"] = valid
         agent = cls(service, store, plan, provider_factory)
+        agent.refresh_required = invalid
         def check():
             if agent.current()["revision"] != saved["revision"]:
                 raise ValueError("TRIP_REVISION_CONFLICT")
-            if service.revision != trip["memoryRevision"]:
+            if service.revision != revision:
                 raise ValueError("MEMORY_REVISION_CONFLICT")
         agent.check_session = check
         return agent
@@ -153,14 +189,17 @@ class RouteAgent:
     def _snapshot(plan, proposal):
         stops = {s["stopId"]: s for s in plan["stops"]}
         fields = ("owner", "tripId", "departure", "deadline", "buffer", "mode", "order", "completed",
-                  "budgetFen", "prefer", "maxWalk", "requiredIntentIds", "version", "origin")
+                  "budgetFen", "prefer", "maxWalk", "requiredIntentIds", "version", "origin",
+                  "dependencies", "companions", "preferenceSource", "progress", "sequence")
         stop_fields = ("stopId", "candidateId", "place", "locked", "intentIds", "openingKnown", "feeFen",
-                       "queue", "stay", "opensAt", "closesAt", "appointment", "admission", "reserved")
+                       "queue", "stay", "opensAt", "closesAt", "appointment", "admission", "reserved",
+                       "kind", "point", "district", "address", "requested", "hours", "hoursDate", "manualHours")
         return dict({k: plan[k] for k in fields if k in plan},
                     stops=[{f: stops[k][f] for f in stop_fields if f in stops[k]}
                            for k in plan["completed"] + plan["order"]],
                     proposalId=proposal["proposalId"], memoryRevision=proposal["baseRevision"],
-                    route=proposal["route"], budget=proposal["budget"], status="planned")
+                    route=proposal["route"], budget=proposal["budget"],
+                    status="active" if plan.get("progress") else "planned")
 
     def execute(self, command, payload):
         if command not in ("suggest", "revisePlan", "undoTrip"):
@@ -201,7 +240,14 @@ class RouteAgent:
             for field, key in (("startAt", "departure"), ("endAt", "deadline"), ("budgetFen", "budgetFen")):
                 if field in request.get("demand", {}) and request["demand"][field] != self.plan[key]:
                     raise ValueError("DEMAND_MISMATCH")
-        result = deepcopy(self.service.execute(command, request))
+        if command == "suggest" and request["candidates"] == [] and len(self.plan["order"]) == 2:
+            pid = "direct-" + uuid4().hex
+            direct = dict(proposalId=pid, owner=self.scope[0], tripId=self.scope[1], stops=[],
+                          parentProposalId=None, baseRevision=self.service.revision, status="proposal", locks=[])
+            result = dict(ok=True, command=command, operationId=operation, revision=self.service.revision,
+                          changed=[], unknowns=[], data=dict(proposalId=pid, proposal=direct))
+        else:
+            result = deepcopy(self.service.execute(command, request))
         proposal = result["data"]["proposal"]
         if (proposal["owner"], proposal["tripId"]) != self.scope:
             raise ValueError("SCOPE_MISMATCH")
@@ -212,10 +258,13 @@ class RouteAgent:
             raise ValueError("STALE_PREVIEW")
         token = uuid4().hex
         proposal.update(route=route, budget=budget, tripRevision=revision, confirmationId=token)
+        proposal["map"] = map_view(route, plan["stops"])
         allowed = (route["status"] in ("within_constraints", "unknown") and route.get("slack") is not None
                    and budget["status"] != "over" and not (plan["budgetFen"] is not None and
                                                             budget["status"] == "partial"))
         result["unknowns"] = [u for u in result["unknowns"] if u["type"] != "route"]
+        if self.refresh_required:
+            result["unknowns"].append(dict(type="memory", reason="重新核对偏好，已忽略失效依据"))
         for stop in proposal["stops"]:
             if stop["basis"]["status"] == "unknown" and not any(
                     u.get("id") == stop["candidateId"] for u in result["unknowns"]):
@@ -226,8 +275,7 @@ class RouteAgent:
         if parent:
             before = parent["result"]["data"]["proposal"]["route"]
             if route.get("slack") is not None and before.get("slack") is not None:
-                result["data"]["delta"] = dict(slackMinutes=route["slack"] - before["slack"],
-                                               knownFen=route["knownFen"] - before["knownFen"])
+                result["data"]["delta"] = change_card(before, route, plan["stops"], plan.get("dependencies", []))
         entry = dict(plan=plan, result=deepcopy(result), started=started)
         self.preview[proposal["proposalId"]] = entry
         self.operations[operation] = deepcopy((command, payload)), entry["result"]

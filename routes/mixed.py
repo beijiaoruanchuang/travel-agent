@@ -72,6 +72,8 @@ def compare_modes(plan, provider, *, max_walk=None, max_transfers=None, prefer="
                     rejected["unverified_budget"] += 1
                     continue
                 for leg, selected in zip(route["legs"], legs):
+                    if selected.get("polylines"):
+                        leg["polylines"] = selected["polylines"]
                     for field in ("mode", "walkMeters", "transfers", "lines"):
                         leg[field] = selected[field]
                 fare = None if any(x["feeFen"] is None for x in legs) else sum(x["feeFen"] for x in legs)

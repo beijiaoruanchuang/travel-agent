@@ -18,6 +18,7 @@ from .outing_evidence import add_options, attach_tips, notes, reviewer, web_note
 from .outing_memory import FileMemory
 from .outing_windows import apply_window, visit_details, visit_edit
 from .outing_progress import advance, direct_return, progress_command
+from .route_view import change_card, map_view
 from .outing_semantics import interpret
 from .public_reviews import public_reviews, fusion
 from .experience_graph import GRAPH
@@ -146,7 +147,8 @@ class NoRoute(ValueError):
 class OutingSession:
     """Single-writer preview with immutable receipts and bounded map snapshot lifetime."""
     def __init__(self, discovery, intent, provider, *, clock=time.monotonic, review=None,
-                 memory=None, contributions=None, locate=None, follow_model=None):
+                 memory=None, contributions=None, locate=None, follow_model=None, restored=None):
+        self.persist = None
         self.discovery = discovery
         self.catalog = {**discovery["items"], **discovery["reserves"]}
         self.provider = provider
@@ -163,12 +165,15 @@ class OutingSession:
         self.clock, self.created = clock, clock()
         self.history, self.receipts = [], {}
         self.revision = 0
-        start, deadline = timing(intent, discovery["now"])
+        start, deadline = ((restored["start"], restored["deadline"]) if restored
+                           else timing(intent, discovery["now"]))
         self.state = dict(intent=deepcopy(intent), start=start, deadline=deadline,
                           bookings={}, hours={}, queues={}, progress=[], pinned=set(),
                           companions="solo", maxWalk=None, stays={}, sequence=(),
                           active=list(discovery["items"]), excluded=set(), pool=set(self.catalog))
-        self.state["pick"] = self._plan(self.state)
+        if restored:
+            self.state.update(restored)
+        self.state["pick"] = self._remaining(self.state, self.snapshot)
 
     def _plan(self, state, snapshot=None, *, repair=False, compare=True):
         snapshot = snapshot or self.snapshot
@@ -176,6 +181,8 @@ class OutingSession:
         plan, context = outing_plan(self.discovery, items, state["start"], state["deadline"])
         if state["progress"]:
             ids = [p["sourceId"] for p in state["progress"]]
+            context["previous"] = [v["sourceId"] for v in state.get("pick", {}).get("visits", [])
+                                   if v["sourceId"] in items]
             plan["completed"] = ids[:-1]
             plan["stops"].extend(dict(stopId=pid) for pid in plan["completed"])
             context["originId"] = plan["stops"][0]["stopId"] = ids[-1]
@@ -274,6 +281,9 @@ class OutingSession:
             return
         if (latest.owner, latest.trip_id) != (self.snapshot.owner, self.snapshot.trip_id):
             raise ValueError("MEMORY_SCOPE_MISMATCH")
+        if (latest.hypotheses, latest.bindings) == (self.snapshot.hypotheses, self.snapshot.bindings):
+            self.snapshot = latest
+            return
         self.state["pick"] = self._remaining(self.state, latest)
         self.snapshot = latest
         self.proposal = None
@@ -286,6 +296,13 @@ class OutingSession:
     def _present(self, output):
         result = deepcopy(output)
         if result["suggestion"]:
+            pick = result["suggestion"]
+            points = self.discovery.get("anchors", {})
+            stops = [dict(stopId=k, place=n, point=self.catalog.get(k, {}).get("point") or points.get(k),
+                          locked=k in self.state["bookings"] or
+                          self.state["intent"].get(self.catalog.get(k, {}).get("kind")) == "must")
+                     for k, n in zip(pick["route"]["order"], pick["names"])]
+            pick["map"] = map_view(pick["route"], stops)
             attach_tips(result["suggestion"], self.contributions, datetime.now(BEIJING).date())
             for visit in result["suggestion"]["visits"]:
                 visit["reviews"] = public_reviews(self.catalog[visit["sourceId"]], datetime.now(BEIJING).date())
@@ -406,6 +423,34 @@ class OutingSession:
                                  if old else (*draft["sequence"], pid))
         return "named"
 
+    def _keep_stops(self, prior, current):
+        """Try small changes in increasing minutes. Never shorten an appointment or a fixed stay."""
+        wanted = [v["sourceId"] for v in prior.get("visits", []) if v["sourceId"] in self.state["active"]]
+        if not wanted or current and set(wanted).issubset(current["route"]["order"]):
+            return None
+        for cut in (5, 10):
+            options = []
+            for pid in wanted:
+                item = self.catalog[pid]
+                kind = item["kind"]
+                if pid in self.state["bookings"] or kind in self.state["stays"] or self.state["intent"].get(kind) == "must":
+                    continue
+                probe = deepcopy(self.state)
+                probe.update(retain=set(wanted))
+                probe["stays"][kind] = 20 - cut
+                try:
+                    result = self._plan(probe, repair=True)
+                except NoRoute:
+                    continue
+                options.append((result["route"]["slack"], -result["walkMeters"], pid, probe, result))
+            if options:
+                slack, _, pid, probe, result = max(options, key=lambda row: row[:3])
+                probe["confirmOrder"] = tuple(result["route"]["order"][1:-1])
+                self.pending = probe
+                return dict(place=self.catalog[pid]["place"], stay=20-cut, savedMinutes=cut,
+                            names=result["names"], slack=slack, walkMeters=result["walkMeters"])
+        return None
+
     def _suggest(self, draft):
         # Relax only one constraint per trial. Never apply the probe to the live state.
         for field in ("maxWalk", "deadline"):
@@ -464,6 +509,8 @@ class OutingSession:
             at = self.state["start"].replace(hour=int(arrived[1]), minute=int(arrived[2]))
             if at <= self.state["start"]:
                 raise ValueError("抵达时间必须晚于离开时间。")
+            if self.persist:
+                self.persist(operation_id, dict(arrival=at.isoformat()), self.state)
             self.revision += 1
             self.finished = dict(status="finished", revision=self.revision, suggestion=None,
                                  progress=deepcopy(self.state["progress"]), arrival=at.isoformat(),
@@ -487,8 +534,10 @@ class OutingSession:
                 raise ValueError("MEMORY_SCOPE_MISMATCH")
             self.provider.cache.clear()
             self.provider.errors.clear()
-            self.created = self.clock()
             draft["pick"] = self._remaining(draft, latest)
+            if progress and self.persist:
+                self.persist(operation_id, draft["progress"][-1], draft)
+            self.created = self.clock()
             self.snapshot = latest
             self.history.clear()
             self.receipts.clear()
@@ -552,6 +601,20 @@ class OutingSession:
         self.revision += 1
         output = self._output()
         current = output["suggestion"]
+        if action == "progress" or (not isinstance(action, tuple) and action.startswith("queues:")):
+            try:
+                output["keepStops"] = self._keep_stops(previous, current)
+            except ValueError:
+                self.pending = None
+        if current and not previous.get("blocked"):
+            before = previous["route"]
+            if action == "progress":
+                before = dict(before, order=before["order"][1:], legs=before["legs"][1:],
+                              knownFen=before["knownFen"] - (before["legs"][0]["feeFen"] or 0))
+            stops = [dict(stopId=k, place=item["place"], reserved=k in draft["bookings"],
+                          locked=draft["intent"].get(item["kind"]) == "must")
+                     for k, item in self.catalog.items()]
+            output["impact"] = change_card(before, current["route"], stops, current["basis"])
         if not current or previous.get("blocked") or action == "progress":
             if current and action == "progress":
                 output["removedVisits"] = [v["place"] for v in previous["visits"][1:]
@@ -569,6 +632,10 @@ class OutingSession:
 
 
 def display(output):
+    if output.get("keepStops"):
+        alt = output["keepStops"]
+        print(f"保留原站点的建议 · 将{alt['place']}停留缩至 {alt['stay']} 分钟，"
+              f"扣缓冲余 {alt['slack']} 分钟。输入“接受建议”生效。")
     if output["status"] == "finished":
         print(f"已于 {output['arrival'][11:16]} 抵达{output['destination']}，本次行程结束。")
         return
@@ -612,6 +679,14 @@ def display(output):
             print(f"    营业时间（{visit['hoursSource']}）{'–'.join(visit['openingHours'])}，请核实")
     if output.get("removedVisits"):
         print("本版不再经过 " + "、".join(output["removedVisits"]))
+    impact = output.get("impact")
+    if impact:
+        if impact["reordered"]:
+            print("已调整剩余站点的先后顺序。")
+        if impact["protected"]:
+            print("保留必去或预约 · " + "、".join(impact["protected"]))
+        print(f"已知费用变化 {impact['knownFen']/100:+g} 元" +
+              ("，仍有费用待核实" if impact["feesIncomplete"] else ""))
     if "change" in output:
         delta = output["change"]
         parts = []
@@ -642,7 +717,9 @@ def main():
 
 def run(runtime):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--request", required=True, help="Initial public outing request sent to SiliconFlow")
+    start = parser.add_mutually_exclusive_group(required=True)
+    start.add_argument("--request", help="Initial public outing request sent to SiliconFlow")
+    start.add_argument("--resume", action="store_true", help="Resume a saved single-day trip")
     parser.add_argument("--model-follow", action="store_true",
                         help="Send unrecognized follow-ups and category order to SiliconFlow for confirmation")
     parser.add_argument("--follow", action="append", help="Replay one local edit. Repeat for multiple turns.")
@@ -653,6 +730,8 @@ def run(runtime):
     parser.add_argument("--trip-db", type=Path, help="Private local SQLite plan store")
     add_options(parser)
     args = parser.parse_args()
+    if args.resume and not args.trip_db:
+        parser.error("--resume requires --trip-db")
     if args.trip_db and (not args.owner or not args.trip_id or args.memory_file):
         parser.error("--trip-db requires --owner and --trip-id and a live B service instead of --memory-file")
     memory = None
@@ -661,42 +740,54 @@ def run(runtime):
             parser.error("--memory-file requires --owner and --trip-id")
         memory = FileMemory(args.memory_file, args.owner, args.trip_id)
         memory.read()
-    model_key = key("SILICONFLOW_API_KEY")
-    intent = extract(args.request, model_key)
+    model_key = key("SILICONFLOW_API_KEY") if args.request or args.model_follow else None
     review = reviewer(args, parser, model_key)
-    timing(intent, datetime.now(BEIJING))
-    token = key("AMAP_WEB_KEY")
-    if not token:
-        raise ValueError("missing key")
-    discovery = nearby(intent, token)
-    if "reason" in discovery:
-        raise ValueError(summary(discovery))
-    points = dict(discovery["anchors"])
-    for group in ("items", "reserves"):
-        points.update({k: row["point"] for k, row in discovery[group].items()})
-    contributions = (lambda: json.loads(args.tips_file.read_text(encoding="utf-8-sig"))) if args.tips_file else None
-    session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32),
-                            follow_model=model_key if args.model_follow else None,
-                            contributions=contributions, memory=memory,
-                            locate=lambda name: resolve(name, token, details=True))
-    print("点名加入或替换时，仅向高德检索公开地点名。请勿输入私人地址。")
-    if args.model_follow:
-        print("未识别的后续输入会交给硅基流动理解，请勿输入敏感信息。模型建议需确认。")
-    print("途中可输入“15:20离开第一站，少走路”“直接返程”“16:30到达终点”。按手动报告重算，无自动定位。")
-    print(f"出发前预览 · {session.state['start']:%Y-%m-%d %H:%M} 出发，每站模拟停留 20 分钟，"
-          f"假设无排队，预留 {30 if discovery['rail'] else 10} 分钟。营业与入口待核实。")
-    first = session.current()
-    display(first)
     trips = None
     if args.trip_db:
         from .agent_runtime import agent_type
         from .trip_cli import TripCommands, TripStore, summary as saved_summary
+        store = TripStore(args.trip_db)
+        if args.resume:
+            saved = store.read(args.owner, args.trip_id)
+            print(saved_summary(saved))
+            if not saved["trip"] or saved["trip"]["status"] == "finished":
+                return
         service = runtime.enter_context(agent_type())()
-        trips = TripCommands(service, TripStore(args.trip_db), session, args.owner, args.trip_id)
+    token = key("AMAP_WEB_KEY")
+    if not token:
+        raise ValueError("missing key")
+    contributions = (lambda: json.loads(args.tips_file.read_text(encoding="utf-8-sig"))) if args.tips_file else None
+    options = dict(follow_model=model_key if args.model_follow else None, contributions=contributions,
+                   memory=memory, locate=lambda name: resolve(name, token, details=True))
+    if args.resume:
+        points = {s["stopId"]: s.get("point") for s in saved["trip"]["stops"]}
+        trips = TripCommands.resume(service, store, args.owner, args.trip_id,
+                                    BeijingModes(points, token, limit=32), **options)
+        session = trips.session
+    else:
+        intent = extract(args.request, model_key)
+        timing(intent, datetime.now(BEIJING))
+        discovery = nearby(intent, token)
+        if "reason" in discovery:
+            raise ValueError(summary(discovery))
+        points = dict(discovery["anchors"])
+        for group in ("items", "reserves"):
+            points.update({k: row["point"] for k, row in discovery[group].items()})
+        session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32), **options)
+    print("点名加入或替换时，仅向高德检索公开地点名。请勿输入私人地址。")
+    if args.model_follow:
+        print("未识别的后续输入会交给硅基流动理解，请勿输入敏感信息。模型建议需确认。")
+    print("途中可输入“15:20离开第一站，少走路”“直接返程”“16:30到达终点”。按手动报告重算，无自动定位。")
+    print(f"路线预览 · {session.state['start']:%Y-%m-%d %H:%M} 出发，默认停留 20 分钟，"
+          f"默认无排队，预留 {30 if session.discovery['rail'] else 10} 分钟。营业与入口待核实。")
+    first = session.current()
+    display(first)
+    if args.trip_db:
+        trips = trips or TripCommands(service, store, session, args.owner, args.trip_id)
         print(saved_summary(trips.seen))
         print("输入“采纳行程”复核并保存，也可输入“查看已存行程”或“撤销采纳”。")
     session.review = review
-    if review and first["suggestion"]["visits"]:
+    if review and first["suggestion"] and first["suggestion"]["visits"]:
         print("正在补充公开网页线索…", flush=True)
         review.attach(session.state["pick"], session.catalog)
         updated = session.current()["suggestion"]

@@ -15,6 +15,7 @@ from .beijing_places import nearby
 from .city_walk import business_window, discover
 from .experience_graph import GRAPH
 from .personalized import _resolve, transport
+from .route_view import disruption
 from .providers import instant
 from .transit import BEIJING, BeijingModes
 from .outing_intent import TAGS, Clarify, extract, timing
@@ -97,6 +98,9 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                     -route["slack"], choice["walkMeters"], first_match, group)
             if context.get("repair"):
                 rank = (metric, *rank)
+            elif context.get("previous"):
+                loss = disruption(context["previous"], group)
+                rank = (*rank[:3], loss[0], loss[1], metric, loss[2], *rank[4:])
             visits = [dict(place=items[k]["place"], category=items[k]["kind"],
                            sourceId=k, evidence=evidence[k]["evidence"],
                            reference=GRAPH.reference(items[k], start.date()),

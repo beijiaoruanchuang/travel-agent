@@ -11,6 +11,7 @@ from .outing_replay import demo_session
 from .route_agent import RouteAgent
 from .transit import BeijingModes
 from .trip_store import TripStore
+from .trip_cli import TripCommands
 
 def beijing():
     intent = dict(origin="国家大剧院", destination="北京南站", start="两点", deadline="五点",
@@ -29,6 +30,8 @@ def verify(service, db, session):
     agent = RouteAgent.from_outing(service, TripStore(db), session, "demo-user", "demo-trip")
     base = dict(**args, baseRevision=service.revision, tripRevision=0)
     first = agent.execute("suggest", dict(base, operationId="suggest-1"))["data"]["proposal"]
+    print("map (provider polylines, navigation URI)", [(len(x["polylines"]), bool(x["navigationUri"]))
+                                                        for x in first["map"]["legs"]])
     print("suggest", [s["place"] for s in first["stops"]], first["route"]["source"],
           first["route"]["slack"], first["budget"])
     optional = [s for s in first["stops"] if not s["locked"]]
@@ -52,6 +55,17 @@ def verify(service, db, session):
     if undo["data"]["tripRevision"] != 2 or TripStore(db).read(*agent.scope)["trip"] is not None:
         raise AssertionError("undo mismatch")
     print("undo OK, revision 2")
+    commands = TripCommands(service, agent.store, session, *agent.scope)
+    commands.run("采纳行程")
+    commands.run("确认采纳")
+    session.edit("逛完第一站，晚了15分钟", session.revision, "leave")
+    resumed = TripCommands.resume(type(service)(), TripStore(db), *agent.scope, session.provider)
+    print("resumed", resumed.session.current()["progress"])
+    resumed.session.edit("确认直接返程", 0, "back")
+    resumed.run("采纳行程")
+    print(resumed.run("确认采纳"))
+    resumed.session.edit("16:55到达终点", 1, "finish")
+    print(resumed.run("查看已存行程"))
 
 
 if __name__ == "__main__":

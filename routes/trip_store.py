@@ -3,7 +3,31 @@ import json
 import sqlite3
 from contextlib import closing
 
-from .providers import natural
+from .providers import instant, natural
+
+
+def progress_event(trip, request):
+    if not trip or trip["status"] == "finished":
+        raise ValueError("TRIP_NOT_ACTIVE")
+    event = request["event"]
+    if "arrival" in event:
+        if instant(event["arrival"]) <= instant(trip["departure"]):
+            raise ValueError("INVALID_ARRIVAL")
+        trip.update(status="finished", arrival=event["arrival"])
+        return trip
+    pid = event["sourceId"]
+    if pid not in trip["order"][1:-1] or instant(event["departure"]) <= instant(trip["departure"]):
+        raise ValueError("请先采纳当前改线再记录离站。")
+    progress = trip.setdefault("progress", [])
+    progress.append(event)
+    remaining = [k for k in trip["order"][1:] if k != pid]
+    trip.update(status="active", order=[pid, *remaining], completed=[p["sourceId"] for p in progress[:-1]],
+                sequence=[k for k in trip.get("sequence", []) if k != pid],
+                departure=event["departure"], maxWalk=request["maxWalk"],
+                route=dict(status="refresh_required"), budget=dict(status="refresh_required"))
+    if request.get("prefer") != "none":
+        trip.update(prefer=request["prefer"], preferenceSource="explicit")
+    return trip
 
 
 def encode(value):
@@ -57,12 +81,17 @@ class TripStore:
             latest = self._read(db, scope)
             if latest["revision"] != base:
                 raise ValueError("TRIP_REVISION_CONFLICT")
-            if request["command"] == "undoTrip":
+            if request["command"] == "progress":
+                trip, previous = progress_event(latest["trip"], request), None
+            elif request["command"] == "undoTrip":
                 if latest["previous"] is None or request["target"] != latest["operationId"]:
                     raise ValueError("UNDO_CONFLICT")
                 restored = self._read(db, scope, latest["previous"])
                 trip, previous = restored["trip"], restored["previous"]
             else:
+                if latest["trip"] and (latest["trip"]["status"] == "finished" or
+                        latest["trip"].get("progress", []) != trip.get("progress", [])):
+                    raise ValueError("PROGRESS_CONFLICT")
                 if (trip["owner"], trip["tripId"]) != scope or trip["route"]["baseRevision"] != base:
                     raise ValueError("INVALID_TRIP")
                 previous = base

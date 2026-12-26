@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from http.client import HTTPException
 
-from .amap import AmapWalking, _number, _point, _request
+from .amap import AmapWalking, _number, _point, _request, polylines
 from .providers import natural
 
 BEIJING = timezone(timedelta(hours=8))
@@ -21,7 +21,10 @@ def parse_trip(trip):
     price = str(cost.get("transit_fee"))
     fee = int(Decimal(price) * 100) if re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,2})?", price) else None
     lines = []
+    paths = []
     for segment in trip["segments"]:
+        if isinstance(segment.get("walking"), dict):
+            paths.extend(polylines(segment["walking"].get("steps")))
         if segment.get("railway") or segment.get("taxi"):
             raise ValueError("unsupported segment")
         if not segment.get("bus"):
@@ -32,6 +35,7 @@ def parse_trip(trip):
         if len(choices) != 1:
             raise ValueError("ambiguous service")
         line = choices[0]
+        paths.extend(polylines([line]))
         names = [line["name"], line["departure_stop"]["name"], line["arrival_stop"]["name"]]
         if not all(isinstance(v, str) and v.strip() for v in names):
             raise ValueError("missing service or stop")
@@ -39,14 +43,15 @@ def parse_trip(trip):
     if not lines:
         raise ValueError("no public transport")
     return dict(mode="transit", minutes=(seconds + 59) // 60, meters=distance, feeFen=fee,
-                walkMeters=walking, transfers=len(lines) - 1, lines=lines)
+                walkMeters=walking, transfers=len(lines) - 1, lines=lines,
+                **({"polylines": paths} if paths else {}))
 
 
 class BeijingModes:
     source = "amap-beijing-mixed-v5"
 
     def __init__(self, points, key, limit=26):
-        self.walk = AmapWalking(points, key)
+        self.walk = AmapWalking(points, key, geometry=True)
         self.points = {k: _point(p) for k, p in points.items()}
         self.key = key
         self.limit = natural(limit)
@@ -82,7 +87,7 @@ class BeijingModes:
         try:
             data = _request(dict(origin=self.points[a], destination=self.points[b], key=self.key,
                                  city1="010", city2="010", date=local.strftime("%Y-%m-%d"),
-                                 time=local.strftime("%H:%M"), show_fields="cost"), transit=True)
+                                 time=local.strftime("%H:%M"), show_fields="cost,polyline"), transit=True)
             if data["status"] != "1":
                 self.errors.add("transit_provider_error")
                 return rows
