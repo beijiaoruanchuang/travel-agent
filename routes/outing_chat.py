@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import time
+from contextlib import ExitStack
 from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -635,6 +636,11 @@ def display(output):
 
 
 def main():
+    with ExitStack() as runtime:
+        run(runtime)
+
+
+def run(runtime):
     parser = argparse.ArgumentParser()
     parser.add_argument("--request", required=True, help="Initial public outing request sent to SiliconFlow")
     parser.add_argument("--model-follow", action="store_true",
@@ -644,8 +650,11 @@ def main():
     parser.add_argument("--memory-file", type=Path, help="Local approved memory snapshot, never sent to a model")
     parser.add_argument("--owner")
     parser.add_argument("--trip-id")
+    parser.add_argument("--trip-db", type=Path, help="Private local SQLite plan store")
     add_options(parser)
     args = parser.parse_args()
+    if args.trip_db and (not args.owner or not args.trip_id or args.memory_file):
+        parser.error("--trip-db requires --owner and --trip-id and a live B service instead of --memory-file")
     memory = None
     if args.memory_file:
         if not args.owner or not args.trip_id:
@@ -678,6 +687,14 @@ def main():
           f"假设无排队，预留 {30 if discovery['rail'] else 10} 分钟。营业与入口待核实。")
     first = session.current()
     display(first)
+    trips = None
+    if args.trip_db:
+        from .agent_runtime import agent_type
+        from .trip_cli import TripCommands, TripStore, summary as saved_summary
+        service = runtime.enter_context(agent_type())()
+        trips = TripCommands(service, TripStore(args.trip_db), session, args.owner, args.trip_id)
+        print(saved_summary(trips.seen))
+        print("输入“采纳行程”复核并保存，也可输入“查看已存行程”或“撤销采纳”。")
     session.review = review
     if review and first["suggestion"]["visits"]:
         print("正在补充公开网页线索…", flush=True)
@@ -699,6 +716,11 @@ def main():
             break
         index += 1
         try:
+            if trips and text in trips.commands:
+                print(trips.run(text))
+                continue
+            if trips:
+                trips.pending = None
             result = session.edit(text, session.revision, str(index))
             display(result)
             if result["status"] == "finished":
