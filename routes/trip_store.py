@@ -7,6 +7,8 @@ from .providers import instant, natural
 
 
 def progress_event(trip, request):
+    if trip and trip.get("kind") == "multiday":
+        raise ValueError("MULTIDAY_PROGRESS_UNSUPPORTED")
     if not trip or trip["status"] == "finished":
         raise ValueError("TRIP_NOT_ACTIVE")
     event = request["event"]
@@ -89,6 +91,8 @@ class TripStore:
                 restored = self._read(db, scope, latest["previous"])
                 trip, previous = restored["trip"], restored["previous"]
             else:
+                if latest["trip"] and latest["trip"].get("kind") != trip.get("kind"):
+                    raise ValueError("TRIP_KIND_CONFLICT")
                 if latest["trip"] and (latest["trip"]["status"] == "finished" or
                         latest["trip"].get("progress", []) != trip.get("progress", [])):
                     raise ValueError("PROGRESS_CONFLICT")

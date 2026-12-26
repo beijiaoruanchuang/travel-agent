@@ -11,6 +11,7 @@ from .experience_graph import GRAPH
 from .outing_memory import FileMemory
 from .providers import instant, natural
 from .recommend import confirmed_features
+from .route_risks import DelayCheck
 from .transit import BeijingModes
 
 
@@ -75,7 +76,7 @@ def optimize(data, *, provider=None, memory=None):
             tags = {v["kind"], *(e["feature"] for e in graph["evidence"])}
             matches = sorted(tags.intersection(features))
             options[v["id"]] = dict(v, matches=matches, score=natural(v.get("value", 1)) + len(matches))
-        mandatory = {v["id"] for v in visits if v.get("must") or v.get("appointment")}
+        mandatory = {v["id"] for v in visits if v.get("must") or v.get("appointment") or v.get("selectedDate")}
         variants = []
         for count in range(min(3, len(options)) + 1):
             for group in permutations(options, count):
@@ -98,6 +99,8 @@ def optimize(data, *, provider=None, memory=None):
                             step = dict(origin=a, destination=b, mode=leg["mode"], source=leg["source"],
                                         depart=leave.isoformat(), arrive=arrive.isoformat(),
                                         fareFen=leg["feeFen"], walkMeters=leg["walkMeters"])
+                            if "departure" in leg:
+                                step.update(connectionMargin=int((leave-at).total_seconds()//60)-leg.get("buffer", 0))
                             if b in options:
                                 v = options[b]
                                 price += natural(v["feeFen"])
@@ -105,7 +108,10 @@ def optimize(data, *, provider=None, memory=None):
                                 begin = max(arrive, opens) + timedelta(minutes=natural(v["queue"]))
                                 if v.get("appointment"):
                                     first, last = map(instant, v["appointment"])
+                                    if last < first:
+                                        raise ValueError("invalid appointment")
                                     begin = max(first, begin)
+                                    step["appointmentMargin"] = int((last-begin).total_seconds()//60)
                                     if begin > last:
                                         reasons["appointment"] += 1
                                         continue
@@ -114,7 +120,9 @@ def optimize(data, *, provider=None, memory=None):
                                     reasons["closing"] += 1
                                     continue
                                 step.update(place=v["place"], entry=begin.isoformat(), visitFen=v["feeFen"],
-                                            finish=finish.isoformat(), matched=v["matches"])
+                                            finish=finish.isoformat(), matched=v["matches"],
+                                            wait=int((begin-arrive).total_seconds()//60)-v["queue"],
+                                            closingMargin=int((closes-finish).total_seconds()//60))
                             if price > limit or walking > day.get("maxWalk", float("inf")):
                                 reasons["day_limit"] += 1
                                 continue
@@ -132,7 +140,8 @@ def optimize(data, *, provider=None, memory=None):
                 if paths:
                     finish, price, walked, trace = min(paths, key=lambda p: (p[1], p[2], p[0]))
                     variants.append((frozenset(group), sum(options[k]["score"] for k in group),
-                                     dict(date=start.date().isoformat(), fixedFen=fixed, spentFen=price,
+                                     dict(date=start.date().isoformat(), start=day["start"], end=day["end"],
+                                          buffer=buffer, fixedFen=fixed, spentFen=price,
                                           walkMeters=walked, minutes=int((finish-start).total_seconds()//60),
                                           slack=int((end-finish).total_seconds()//60)-buffer, steps=trace)))
         best = {}
@@ -162,6 +171,20 @@ def optimize(data, *, provider=None, memory=None):
                   errors=sorted(provider.errors) if provider else [])
     if feasible:
         best = min(feasible, key=rank)
+        for day in best["days"]:
+            risk = DelayCheck()
+            for step in day["steps"]:
+                pid = step["destination"]
+                if "connectionMargin" in step:
+                    risk.add(step["origin"], "connection", step["connectionMargin"])
+                    # Check subsequent delays independently from this departure.
+                    risk.wait = 0
+                risk.wait += step.get("wait", 0)
+                for kind in ("appointment", "closing"):
+                    if kind+"Margin" in step:
+                        risk.add(pid, kind, step[kind+"Margin"])
+            risk.add(pid, "return", day["slack"])
+            day["risk"] = risk.report()
         result.update(status="preview_only", days=best["days"], spentFen=best["spent"],
                       remainingFen=cap-best["spent"], walkMeters=best["walk"], score=best["value"])
     return result
@@ -174,13 +197,35 @@ def main():
     parser.add_argument("--memory-file", type=Path)
     parser.add_argument("--owner")
     parser.add_argument("--trip-id")
+    parser.add_argument("--trip-db", type=Path, help="Review and explicitly adopt the dated proposal")
     args = parser.parse_args()
     data = json.loads(args.input.read_text(encoding="utf-8-sig"))
-    provider = BeijingModes(data["points"], key("AMAP_WEB_KEY"), limit=48) if args.beijing else None
-    if args.memory_file and not (args.owner and args.trip_id):
-        parser.error("--memory-file requires --owner and --trip-id")
+    if (args.memory_file or args.trip_db) and not (args.owner and args.trip_id):
+        parser.error("memory or storage requires --owner and --trip-id")
+    token = key("AMAP_WEB_KEY") if args.beijing else None
+    def factory():
+        return BeijingModes(data["points"], token, limit=48) if args.beijing else None
     memory = FileMemory(args.memory_file, args.owner, args.trip_id) if args.memory_file else None
-    print(json.dumps(optimize(data, provider=provider, memory=memory), ensure_ascii=False, indent=2))
+    if not args.trip_db:
+        print(json.dumps(optimize(data, provider=factory(), memory=memory), ensure_ascii=False, indent=2))
+        return
+    from uuid import uuid4
+    from .agent_runtime import agent_type
+    from .trip_cli import TripCommands, summary
+    from .trip_store import TripStore
+    with agent_type() as Service:
+        service = Service()
+        agent = TripCommands.multiday(service, TripStore(args.trip_db), args.owner, args.trip_id,
+                                      data, memory=memory, provider_factory=factory)
+        scope = dict(owner=args.owner, tripId=args.trip_id, baseRevision=service.revision,
+                     tripRevision=agent.current()["revision"])
+        result = agent.execute("suggest", dict(scope, operationId=uuid4().hex))["data"]
+        proposal = result["proposal"]
+        print(json.dumps(proposal["route"], ensure_ascii=False, indent=2))
+        if result["canAdopt"] and input("输入“确认采纳”保存以上日程，其他输入放弃。").strip() == "确认采纳":
+            agent.execute("revisePlan", dict(scope, operationId=uuid4().hex, adopt=True,
+                          proposalId=proposal["proposalId"], confirmationId=proposal["confirmationId"]))
+            print(summary(agent.current()))
 
 
 if __name__ == "__main__":

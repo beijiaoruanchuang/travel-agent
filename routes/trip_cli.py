@@ -13,6 +13,8 @@ def summary(snapshot):
     trip = snapshot["trip"]
     if not trip:
         return f"行程版本 {snapshot['revision']} · 尚无已采纳路线"
+    if trip.get("kind") == "multiday":
+        return f"已保存版本 {snapshot['revision']} · {len(trip['route']['days'])} 天 · 预计 {trip['route']['spentFen']/100:g} 元"
     if trip["status"] == "finished":
         return f"行程已结束 · {trip['arrival']}"
     names = {s["stopId"]: s.get("place", s["stopId"]) for s in trip["stops"]}
@@ -20,6 +22,11 @@ def summary(snapshot):
 
 
 class TripCommands:
+    @staticmethod
+    def multiday(service, store, owner, trip_id, data, **options):
+        from .multiday_agent import MultiDayAgent
+        return MultiDayAgent(service, store, owner, trip_id, data, **options)
+
     commands = {"采纳行程", "确认采纳", "查看已存行程", "撤销采纳"}
 
     def __init__(self, service, store, session, owner, trip_id):

@@ -10,6 +10,7 @@ from .beijing_outing import LocalWalk, outing_plan
 from .outing_windows import apply_window
 from .route_view import map_view, change_card
 from .recommend import applicable
+from .route_risks import forecast
 
 
 def calculate(plan, provider):
@@ -30,6 +31,7 @@ def calculate(plan, provider):
     incomplete = any(u["reason"] == "fees" for u in route["unknowns"]) or route["slack"] is None
     known = route["knownFen"]
     route["travelStatus"] = "computed" if route["slack"] is not None else "unavailable"
+    route["risk"] = forecast(route, plan["stops"])
     status = ("over" if cap is not None and known > cap else "partial" if incomplete else
               "within" if cap is not None else "priced")
     budget = dict(status=status, limitFen=cap, knownFen=known,
@@ -112,6 +114,8 @@ class RouteAgent:
         """Start a new proposal chain. Never reuse saved travel estimates as fresh data."""
         saved = store.read(owner, trip_id)
         trip = saved["trip"]
+        if trip and trip.get("kind") == "multiday":
+            raise ValueError("USE_MULTIDAY_AGENT")
         if not trip or (trip["owner"], trip["tripId"]) != (owner, trip_id):
             raise ValueError("TRIP_NOT_FOUND")
         if trip["status"] == "finished":
