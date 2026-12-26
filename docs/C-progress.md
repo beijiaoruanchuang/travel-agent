@@ -200,3 +200,11 @@ python -m unittest discover -s tests -v 通过 193/193，python -X utf8 -m route
 python -m unittest discover -s tests -v 通过 201/201，含 16416 种组合与直接计算对照。python -X utf8 -m routes.check_memory_link 合成联调通过。当前进程无 AMAP_WEB_KEY，新增时段逻辑仅离线验证。未变更共享协议、Android 或其他成员代码，未推送，无后台任务。此前五项换行差异保留。
 
 下一步做在途重排，锁定已完成站，以实际位置与离开时间重算剩余段。继续补北京真实三站检索与耗时验证，检验地图营业时段可用率。
+
+## 第二十七轮 · 在途重排、异常恢复和结束行程 · fa55873
+
+运行 python -X utf8 -m routes.outing_replay 即可离线回放，加 --interactive 可逐轮输入。见 [操作和状态说明](C-outing-link.md)。合成案例中书店晚离开 45 分钟，博物馆已过最晚入场，保留 15:15 离站进度，按少走路偏好提供步行 200 米的直返备选。确认后预计 15:45 抵达，扣除缓冲余 45 分钟，手动报告抵达后结束。修复连续两站离站时历史 ID 缺失问题。
+
+python -m unittest discover -s tests -v 通过 208/208，python -X utf8 -m routes.check_memory_link 通过，离线回放已执行。当前进程未提供 AMAP_WEB_KEY，本轮未验证真实在途交通。未改 Android、B 或共享协议，未推送，无后台任务，保留原五项换行差异。
+
+下一步按同一条北京路线实测地图检索、改线延迟和错误恢复，与 A、B 联调同一设备上的进度恢复、授权位置及真实到访确认。验收按连续行程，不以单元测试数量代替产品完成度。
