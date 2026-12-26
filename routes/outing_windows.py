@@ -9,7 +9,7 @@ from .providers import instant
 CLOCK = r"(?:[01]?\d|2[0-3]):[0-5]\d"
 EDIT = re.compile(
     rf"(.*?)(?:预约({CLOCK})(?:[-至到]({CLOCK}))?|营业({CLOCK})[-至到]({CLOCK})"
-    r"|排队(增加|多了|减少)?(0|[1-9]\d{0,2})分钟|(解除预约限制|清除营业时间))"
+    r"|排队(增加|多了|减少)?(0|[1-9]\d{0,2})分钟|(解除预约限制|清除营业时间)|停留([1-9]\d{0,2})分钟)"
 )
 
 
@@ -17,7 +17,9 @@ def visit_edit(text, state):
     match = EDIT.fullmatch(text.replace("：", ":"))
     if not match:
         return None
-    name, first, last, opens, closes, delta, minutes, clear = match.groups()
+    name, first, last, opens, closes, delta, minutes, clear, stay = match.groups()
+    if stay and not any(v["place"].replace(" ", "") == name for v in state["pick"]["visits"]):
+        return None
     visits = state["pick"]["visits"]
     exact = [v for v in visits if v["place"].replace(" ", "") == name]
     candidates = exact or [v for v in visits if not name or TAGS.get(v["category"]) == name
@@ -25,6 +27,10 @@ def visit_edit(text, state):
     if len(candidates) != 1:
         raise ValueError("请指明当前路线中的一个地点。")
     pid = candidates[0]["sourceId"]
+    if stay:
+        kind = candidates[0]["category"]
+        state["stays"][kind] = int(stay)
+        return "stay:" + kind
 
     def stamp(clock):
         h, m = map(int, clock.split(":"))

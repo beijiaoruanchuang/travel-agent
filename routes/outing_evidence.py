@@ -84,6 +84,11 @@ def notes(pick):
         if any(b["feature"] == visit.get("category") for b in pick.get("basis", [])):
             label += "，符合当前同行情境的已确认偏好"
         yield f"{visit['place']} · {label}"
+        for review in visit.get("reviews", []):
+            label = "历史点评" if review["historical"] else "公开点评"
+            yield f"  携程{label}摘要 · {review['published']} · {review['summary']}"
+        if visit.get("reviews"):
+            yield "  " + visit["reviews"][0]["url"]
         if visit.get("tipsUnavailable"):
             yield "  暂时无法核对投稿授权。"
         elif "tips" in visit:
@@ -104,17 +109,22 @@ def notes(pick):
             yield "  " + row["url"]
         else:
             yield "  暂无核实到这个地点的具体玩法。"
-        web = visit.get("web")
-        if not web:
-            continue
+        yield from web_notes(visit)
+
+
+def web_notes(visit):
+    web = visit.get("web")
+    if web:
+        if visit.get("sources", {}).get("verify"):
+            yield "  出发前请复核" + "、".join(ALERTS[k] for k in visit["sources"]["verify"])
         if web["status"] in ("unavailable", "missing_key", "budget_exhausted"):
             yield "  本次未能核对在线资料。"
-            continue
+            return
         recent = [r for r in web.get("leads", []) if r["identity"] == "name_address"
                   and r["recency"] == "recent" and r["url"]]
         if not recent:
             yield "  未找到近期名称和地址都匹配的网页。"
-            continue
+            return
         for row in recent[:1]:
             alerts = [ALERTS[tag] for tag in row["features"] if tag in ALERTS]
             hint = "请复核" + "、".join(alerts) if alerts else "网页线索，非到访证明"
