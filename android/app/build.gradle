@@ -13,3 +13,9 @@ android {
     buildTypes { debug { applicationIdSuffix '.dev' } }
     sourceSets.debug.assets.srcDir '../../test-fixtures'
 }
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
