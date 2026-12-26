@@ -22,6 +22,12 @@ def optimize(data, *, provider=None, memory=None):
     cap = natural(data["budgetFen"])
     snapshot = memory.read() if memory else None
     reasons = Counter()
+    conflicts = {}
+
+    def conflict(kind, stop, excess, **details):
+        key = start.date().isoformat(), stop, kind
+        if key not in conflicts or conflicts[key]["excess"] > excess:
+            conflicts[key] = dict(date=key[0], stopId=stop, kind=kind, excess=excess, **details)
     bounded = False
     required = set(data.get("required", []))
     schedules = {}
@@ -38,14 +44,18 @@ def optimize(data, *, provider=None, memory=None):
             leave = instant(row["departure"]) if "departure" in row else at
             if leave >= at + timedelta(minutes=natural(row.get("buffer", 0))):
                 yield row
+            else:
+                reasons["missed_connection"] += 1
+                conflict("missed_connection", a, row.get("buffer", 0) - int((leave-at).total_seconds()//60),
+                         destination=b, departure=leave.isoformat())
         if provider and (a, b) not in schedules:
             for row in provider.choices(a, b, at):
                 yield dict(row, source=provider.source)
 
     def rank(s):
-        return (-len(required & s["seen"]), -s["value"], s["spent"], s["walk"], s["minutes"])
+        return (-len(required & s["seen"]), -s["value"], s["objective"], s["spent"], s["walk"], s["minutes"])
 
-    states = [dict(seen=frozenset(), spent=0, value=0, walk=0, minutes=0, days=[])]
+    states = [dict(seen=frozenset(), spent=0, value=0, objective=(), walk=0, minutes=0, days=[])]
     previous = None
     for day in days:
         start, end = instant(day["start"]), instant(day["end"])
@@ -77,10 +87,18 @@ def optimize(data, *, provider=None, memory=None):
             matches = sorted(tags.intersection(features))
             options[v["id"]] = dict(v, matches=matches, score=natural(v.get("value", 1)) + len(matches))
         mandatory = {v["id"] for v in visits if v.get("must") or v.get("appointment") or v.get("selectedDate")}
+        arrangement = day.get("arrangement")
+        mode = arrangement["mode"] if arrangement else "auto"
+        if arrangement:
+            selected = tuple(arrangement["ids"])
+            if mode not in ("manual", "fast", "less_walk") or len(selected) != len(set(selected)):
+                raise ValueError("INVALID_ARRANGEMENT")
+            mandatory.update(selected)
+            options = {k: options[k] for k in selected if k in options}
         variants = []
         for count in range(min(3, len(options)) + 1):
             for group in permutations(options, count):
-                if not mandatory.issubset(group):
+                if not mandatory.issubset(group) or mode == "manual" and group != selected:
                     continue
                 paths = [(start, fixed, 0, [])]
                 a = day["from"]
@@ -113,10 +131,12 @@ def optimize(data, *, provider=None, memory=None):
                                     begin = max(first, begin)
                                     step["appointmentMargin"] = int((last-begin).total_seconds()//60)
                                     if begin > last:
+                                        conflict("appointment", b, -step["appointmentMargin"], latest=last.isoformat())
                                         reasons["appointment"] += 1
                                         continue
                                 finish = begin + timedelta(minutes=natural(v["stay"]))
                                 if finish > closes:
+                                    conflict("closing", b, -int((closes-finish).total_seconds()//60))
                                     reasons["closing"] += 1
                                     continue
                                 step.update(place=v["place"], entry=begin.isoformat(), visitFen=v["feeFen"],
@@ -124,9 +144,14 @@ def optimize(data, *, provider=None, memory=None):
                                             wait=int((begin-arrive).total_seconds()//60)-v["queue"],
                                             closingMargin=int((closes-finish).total_seconds()//60))
                             if price > limit or walking > day.get("maxWalk", float("inf")):
+                                if price > limit:
+                                    conflict("budgetFen", b, price-limit)
+                                if walking > day.get("maxWalk", float("inf")):
+                                    conflict("walkMeters", b, walking-day["maxWalk"])
                                 reasons["day_limit"] += 1
                                 continue
                             if finish + timedelta(minutes=buffer) > end:
+                                conflict("deadline", b, buffer-int((end-finish).total_seconds()//60))
                                 reasons["deadline"] += 1
                                 continue
                             expanded.append((finish, price, walking, trace + [step]))
@@ -137,8 +162,9 @@ def optimize(data, *, provider=None, memory=None):
                     expanded.sort(key=lambda x: (x[1], x[0], x[2]))
                     bounded |= len(expanded) > 64
                     paths, a = expanded[:64], b
-                if paths:
-                    finish, price, walked, trace = min(paths, key=lambda p: (p[1], p[2], p[0]))
+                if paths and mode not in ("fast", "less_walk"):
+                    paths = [min(paths, key=lambda p: (p[1], p[2], p[0]))]
+                for finish, price, walked, trace in paths:
                     variants.append((frozenset(group), sum(options[k]["score"] for k in group),
                                      dict(date=start.date().isoformat(), start=day["start"], end=day["end"],
                                           buffer=buffer, fixedFen=fixed, spentFen=price,
@@ -151,14 +177,17 @@ def optimize(data, *, provider=None, memory=None):
                     continue
                 total = s["spent"] + route["spentFen"]
                 if total > cap:
+                    conflict("tripBudgetFen", day["to"], total-cap)
                     reasons["trip_budget"] += 1
                     continue
                 seen = group | s["seen"]
                 entry = dict(seen=seen, spent=total, value=s["value"] + score,
+                             objective=s["objective"] + (route["minutes"] if mode == "fast" else
+                                                         route["walkMeters"] if mode == "less_walk" else 0,),
                              walk=s["walk"] + route["walkMeters"], minutes=s["minutes"] + route["minutes"],
                              days=s["days"] + [route])
                 # Keep cheaper paths even if a different day yielded a better interest score.
-                signature = seen, entry["value"]
+                signature = seen, entry["value"], entry["objective"]
                 if signature not in best or rank(entry) < rank(best[signature]):
                     best[signature] = entry
         bounded |= len(best) > 512
@@ -187,6 +216,8 @@ def optimize(data, *, provider=None, memory=None):
             day["risk"] = risk.report()
         result.update(status="preview_only", days=best["days"], spentFen=best["spent"],
                       remainingFen=cap-best["spent"], walkMeters=best["walk"], score=best["value"])
+    elif conflicts:
+        result["conflictHints"] = list(conflicts.values())[:12]
     return result
 
 
@@ -222,10 +253,31 @@ def main():
         result = agent.execute("suggest", dict(scope, operationId=uuid4().hex))["data"]
         proposal = result["proposal"]
         print(json.dumps(proposal["route"], ensure_ascii=False, indent=2))
-        if result["canAdopt"] and input("输入“确认采纳”保存以上日程，其他输入放弃。").strip() == "确认采纳":
-            agent.execute("revisePlan", dict(scope, operationId=uuid4().hex, adopt=True,
-                          proposalId=proposal["proposalId"], confirmationId=proposal["confirmationId"]))
-            print(summary(agent.current()))
+        from .day_edits import describe, parse_edit, explain, ERROR_MESSAGES
+        while result["canAdopt"]:
+            print(*describe(proposal["route"], result["dayChanges"]), sep="\n")
+            try:
+                text = input("输入第1天省时、第1天少走路、第1天第1站移到第2天第2站、恢复自动排序、确认采纳或退出 > ").strip()
+            except EOFError:
+                break
+            if not text or text == "退出":
+                break
+            req = dict(scope, operationId=uuid4().hex, proposalId=proposal["proposalId"])
+            if text == "确认采纳":
+                agent.execute("revisePlan", dict(req, adopt=True, confirmationId=proposal["confirmationId"]))
+                print(summary(agent.current()))
+                break
+            try:
+                edits = parse_edit(text, proposal["route"])
+                preview = agent.execute("revisePlan", dict(req, arrange=edits))["data"]
+            except ValueError as exc:
+                print("未修改", ERROR_MESSAGES.get(str(exc), str(exc)))
+                continue
+            if not preview["canAdopt"]:
+                rejected = preview["rejectedEdit"]
+                print("无法按要求调整，保留原方案。", explain(rejected))
+                continue
+            result, proposal = preview, preview["proposal"]
 
 
 if __name__ == "__main__":

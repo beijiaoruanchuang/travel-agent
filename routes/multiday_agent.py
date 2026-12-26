@@ -4,6 +4,7 @@ from time import monotonic
 from uuid import uuid4
 
 from .multiday import optimize
+from .day_edits import arrange, impact
 from .providers import natural, instant
 
 
@@ -98,7 +99,7 @@ class MultiDayAgent:
         adopt = command == "revisePlan" and p.get("adopt") is True
         extra = ({"date", "anchor", "arrival", "visited", "spentFen"} if finish else
                  {"target"} if undo else {"proposalId", "confirmationId", "adopt"} if adopt
-                 else {"proposalId", "budgetFen", "move"} if command == "revisePlan" else set())
+                 else {"proposalId", "budgetFen", "move", "arrange"} if command == "revisePlan" else set())
         if p.keys() - common - extra - ({"readyAt"} if finish else set()):
             raise ValueError("UNSUPPORTED_MULTIDAY_EDIT")
         response = dict(ok=True, command=command, operationId=op, revision=self.service.revision,
@@ -127,6 +128,7 @@ class MultiDayAgent:
         if current["trip"] and current["trip"]["status"] == "finished":
             raise ValueError("TRIP_FINISHED")
         data = deepcopy(self.data)
+        before = (current["trip"] or {}).get("route", {})
         if command == "suggest" and current["trip"]:
             saved = current["trip"]
             data["budgetFen"] = saved["route"]["budgetFen"]
@@ -134,6 +136,10 @@ class MultiDayAgent:
                 move_visit(data, move)
             if locks(data) != saved.get("locks"):
                 raise ValueError("MULTIDAY_LOCKS_CHANGED")
+            for day in data["days"]:
+                edit = saved.get("arrangements", {}).get(day["start"][:10])
+                if edit:
+                    day["arrangement"] = edit
         if command == "revisePlan":
             if not self.pending:
                 raise ValueError("UNKNOWN_OR_STALE_PROPOSAL")
@@ -146,9 +152,20 @@ class MultiDayAgent:
                           proposal["route"]["status"] != "preview_only"):
                 raise ValueError("REVIEW_BEFORE_ADOPTION")
             data = deepcopy(prior)
+            before = proposal["route"]
+            if "arrange" in p:
+                if "move" in p:
+                    raise ValueError("AMBIGUOUS_DAY_EDIT")
+                if p["arrange"] == "reset":
+                    for day in data["days"][len(progress):]:
+                        day.pop("arrangement", None)
+                else:
+                    arrange(data, before, p["arrange"], len(progress))
             if "budgetFen" in p:
                 data["budgetFen"] = natural(p["budgetFen"])
             if "move" in p:
+                if any("arrangement" in day for day in data["days"][len(progress):]):
+                    raise ValueError("USE_ARRANGE_OR_RESET")
                 if any(p["move"]["date"] <= e["date"] or p["move"]["id"] in e["visited"] for e in progress):
                     raise ValueError("DAY_COMPLETED")
                 move_visit(data, p["move"])
@@ -163,6 +180,7 @@ class MultiDayAgent:
             route["status"] = "active" if progress else "planned"
             trip = dict(kind="multiday", status="active" if progress else "planned", progress=progress,
                         owner=self.scope[0], tripId=self.scope[1],
+                        arrangements={d["start"][:10]: d["arrangement"] for d in data["days"] if "arrangement" in d},
                         locks=locks(data), moves=[dict(id=v["id"], date=d["start"][:10])
                             for d in data["days"] for v in d["visits"] if v.get("selectedDate")],
                         route=route, proposalId=p["proposalId"], memoryRevision=p["baseRevision"])
@@ -173,8 +191,13 @@ class MultiDayAgent:
                         tripRevision=base, owner=self.scope[0], tripId=self.scope[1], route=route,
                         budget=dict(limitFen=route["budgetFen"], knownFen=route.get("spentFen"),
                                     remainingFen=route.get("remainingFen")))
+        if route["status"] == "blocked" and before.get("days") and command == "revisePlan":
+            response["data"] = dict(proposal=deepcopy(self.pending[0]), adopted=False, canAdopt=False,
+                                    rejectedEdit=route, preserved=True)
+            return response
         self.pending = deepcopy(proposal), data, self.clock(), memory
         response["data"] = dict(proposal=proposal, adopted=False, canAdopt=route["status"] == "preview_only")
+        response["data"]["dayChanges"] = impact(before, route)
         return response
 
     @staticmethod
