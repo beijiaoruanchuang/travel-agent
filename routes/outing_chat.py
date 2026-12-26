@@ -1,4 +1,4 @@
-"""In-memory pre-departure preview. Only the initial sentence goes to the model."""
+"""In-memory outing and progress session with opt-in follow-up interpretation."""
 import argparse
 import json
 import re
@@ -13,10 +13,14 @@ from .place_search import SearchError
 from .opinions import redact
 from .evidence_cli import key
 from .outing_intent import TAGS, extract, timing
-from .outing_evidence import add_options, attach_tips, notes, reviewer
+from .outing_evidence import add_options, attach_tips, notes, reviewer, web_notes
 from .outing_memory import FileMemory
 from .outing_windows import apply_window, visit_details, visit_edit
 from .outing_progress import advance, direct_return, progress_command
+from .outing_semantics import interpret
+from .public_reviews import public_reviews, fusion
+from .experience_graph import GRAPH
+from .personalized import _resolve
 from .providers import instant, natural
 from .transit import BEIJING, BeijingModes
 
@@ -141,11 +145,13 @@ class NoRoute(ValueError):
 class OutingSession:
     """Single-writer preview with immutable receipts and bounded map snapshot lifetime."""
     def __init__(self, discovery, intent, provider, *, clock=time.monotonic, review=None,
-                 memory=None, contributions=None, locate=None):
+                 memory=None, contributions=None, locate=None, follow_model=None):
         self.discovery = discovery
         self.catalog = {**discovery["items"], **discovery["reserves"]}
         self.provider = provider
         self.locate = locate
+        self.follow_model = follow_model
+        self.proposal = None
         self.search_count = 0
         self.pending = None
         self.finished = None
@@ -158,12 +164,12 @@ class OutingSession:
         self.revision = 0
         start, deadline = timing(intent, discovery["now"])
         self.state = dict(intent=deepcopy(intent), start=start, deadline=deadline,
-                          bookings={}, hours={}, queues={}, progress=[],
+                          bookings={}, hours={}, queues={}, progress=[], pinned=set(),
                           companions="solo", maxWalk=None, stays={}, sequence=(),
                           active=list(discovery["items"]), excluded=set(), pool=set(self.catalog))
         self.state["pick"] = self._plan(self.state)
 
-    def _plan(self, state, snapshot=None, *, repair=False):
+    def _plan(self, state, snapshot=None, *, repair=False, compare=True):
         snapshot = snapshot or self.snapshot
         items = {k: self.catalog[k] for k in state["active"]}
         plan, context = outing_plan(self.discovery, items, state["start"], state["deadline"])
@@ -185,6 +191,34 @@ class OutingSession:
             plan.update(owner=snapshot.owner, tripId=snapshot.trip_id)
             context.update(owner=snapshot.owner, tripId=snapshot.trip_id)
             hypotheses, bindings = snapshot.hypotheses, snapshot.bindings
+        if compare and snapshot and not repair and not context["sequence"]:
+            features = _resolve(plan, context, hypotheses, bindings)
+            for old, item in items.items():
+                if old in context["retain"] or old in state["pinned"] or old in state["queues"] or old in state["hours"]:
+                    continue
+                primary = next((k for k, v in self.discovery["items"].items() if v["kind"] == item["kind"]), None)
+                if not primary:
+                    continue
+                def score(k):
+                    edges = GRAPH.lookup(self.catalog[k], state["start"].date())["evidence"]
+                    return (sum(e["feature"] in features for e in edges), k == primary)
+                eligible = [k for k in self.catalog if k in state["pool"] and k not in state["excluded"]
+                            and self.catalog[k]["kind"] == item["kind"]]
+                best = max(eligible, key=score, default=old)
+                if best == old:
+                    continue
+                variant = dict(state, active=[best if k == old else k for k in state["active"]])
+                try:
+                    choice = self._plan(variant, snapshot, compare=False)
+                except NoRoute:
+                    continue
+                if best in choice["route"]["order"] and all(
+                        state["intent"].get(v["kind"]) != "wish" or v["kind"] in
+                        {s["category"] for s in choice["visits"]} for v in items.values()):
+                    state["active"] = variant["active"]
+                    if self.review:
+                        self.review.attach(choice, {k: self.catalog[k] for k in state["active"]})
+                    return choice
         result = preview(plan, context, items, self.provider, hypotheses, bindings,
                          intent=state["intent"])
         pick = result["suggestion"]
@@ -195,7 +229,7 @@ class OutingSession:
             raise NoRoute("未找到可行路线，请检查步行上限、必去站、停留时长和截止时间。")
         for visit, stage in zip(pick["visits"], pick["route"]["timeline"]):
             visit_details(visit, items[visit["sourceId"]], state, stage)
-        if self.review and not repair:
+        if self.review and not repair and compare:
             self.review.attach(pick, items)
         if self.memory and self.memory.read() != snapshot:
             raise ValueError("MEMORY_CHANGED")
@@ -241,6 +275,7 @@ class OutingSession:
             raise ValueError("MEMORY_SCOPE_MISMATCH")
         self.state["pick"] = self._remaining(self.state, latest)
         self.snapshot = latest
+        self.proposal = None
         self.pending = None
         self.revision += 1
         self.receipts.clear()
@@ -251,6 +286,9 @@ class OutingSession:
         result = deepcopy(output)
         if result["suggestion"]:
             attach_tips(result["suggestion"], self.contributions, datetime.now(BEIJING).date())
+            for visit in result["suggestion"]["visits"]:
+                visit["reviews"] = public_reviews(self.catalog[visit["sourceId"]], datetime.now(BEIJING).date())
+                visit["sources"] = fusion(visit)
         return result
 
     def current(self):
@@ -358,6 +396,7 @@ class OutingSession:
         self.provider.add_point(pid, row["point"])
         self.catalog.setdefault(pid, dict(row, providerId=row["id"]))
         draft["pool"].add(pid)
+        draft["pinned"].add(pid)
         draft["retain"] = {v["sourceId"] for v in visits if v["sourceId"] != old}
         draft["active"] = [*active, pid]
         draft["intent"][kind] = "must"
@@ -433,6 +472,11 @@ class OutingSession:
             self.receipts = {operation_id: (request, self.finished)}
             return deepcopy(self.finished)
         draft = deepcopy(self.state)
+        proposal, self.proposal = self.proposal, None
+        if text == "确认修改":
+            if not proposal:
+                raise ValueError("当前没有待确认的语义修改。")
+            text = proposal
         pending, self.pending = self.pending, None
         if progress or retry:
             if progress:
@@ -453,7 +497,15 @@ class OutingSession:
                 raise ValueError("当前没有待确认的建议。")
             draft, action = pending, "combined"
         else:
-            action = self._change(text, draft)
+            try:
+                action = self._change(text, draft)
+            except ValueError as exc:
+                if not self.follow_model or not str(exc).startswith("没能完整识别"):
+                    raise
+                normalized = interpret(text, self.state["pick"], self.follow_model)
+                self._change(normalized, deepcopy(self.state))
+                self.proposal = normalized
+                raise ValueError(f"理解为“{normalized}”。输入“确认修改”应用，其他输入将放弃。") from None
         if action == "undo":
             if not self.history:
                 raise ValueError("没有可撤销的修改。")
@@ -472,6 +524,7 @@ class OutingSession:
                     raise ValueError("请先解决时间冲突或指定替换地点。")
                 _, old, new = action
                 retained = [k for k in self.state["pick"]["route"]["order"][1:-1] if k != old]
+                draft["pinned"].add(new)
                 pinned = dict(draft["intent"])
                 for k in [*retained, new]:
                     pinned[self.catalog[k]["kind"]] = "must"
@@ -584,6 +637,8 @@ def display(output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--request", required=True, help="Initial public outing request sent to SiliconFlow")
+    parser.add_argument("--model-follow", action="store_true",
+                        help="Send unrecognized follow-ups and category order to SiliconFlow for confirmation")
     parser.add_argument("--follow", action="append", help="Replay one local edit. Repeat for multiple turns.")
     parser.add_argument("--tips-file", type=Path, help="Local JSON list of moderated first-party tips")
     parser.add_argument("--memory-file", type=Path, help="Local approved memory snapshot, never sent to a model")
@@ -611,14 +666,28 @@ def main():
     for group in ("items", "reserves"):
         points.update({k: row["point"] for k, row in discovery[group].items()})
     contributions = (lambda: json.loads(args.tips_file.read_text(encoding="utf-8-sig"))) if args.tips_file else None
-    session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32), review=review,
+    session = OutingSession(discovery, intent, BeijingModes(points, token, limit=32),
+                            follow_model=model_key if args.model_follow else None,
                             contributions=contributions, memory=memory,
                             locate=lambda name: resolve(name, token, details=True))
     print("点名加入或替换时，仅向高德检索公开地点名。请勿输入私人地址。")
+    if args.model_follow:
+        print("未识别的后续输入会交给硅基流动理解，请勿输入敏感信息。模型建议需确认。")
     print("途中可输入“15:20离开第一站，少走路”“直接返程”“16:30到达终点”。按手动报告重算，无自动定位。")
     print(f"出发前预览 · {session.state['start']:%Y-%m-%d %H:%M} 出发，每站模拟停留 20 分钟，"
           f"假设无排队，预留 {30 if discovery['rail'] else 10} 分钟。营业与入口待核实。")
-    display(session.current())
+    first = session.current()
+    display(first)
+    session.review = review
+    if review and first["suggestion"]["visits"]:
+        print("正在补充公开网页线索…", flush=True)
+        review.attach(session.state["pick"], session.catalog)
+        updated = session.current()["suggestion"]
+        for visit in updated["visits"]:
+            if visit.get("web"):
+                print("网页复核 · " + visit["place"])
+                for line in web_notes(visit):
+                    print(line)
     turns = iter(args.follow) if args.follow else None
     index = 0
     while True:

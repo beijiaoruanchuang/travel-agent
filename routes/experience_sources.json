@@ -113,5 +113,17 @@
     "feature": "painting",
     "activity": "认准琉璃厂南新华街馆。若有书画展，挑两幅作品对比用墨和留白。先核对当日展讯，避免误用其他馆的展期。",
     "markers": ["琉璃厂", "南新华街11号"]
+  },
+  {
+    "place": "景山公园",
+    "district": "西城区",
+    "address": "景山西街44号",
+    "url": "https://gygl.beijing.gov.cn/mlgy/mlgy_lsmy/201911/t20191129_732675.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "沿山脊辨认五座亭子，以万春亭为中心，比较东西两侧各亭的布局。登山前先评估体力。",
+    "markers": ["周赏亭", "万春亭", "富览亭"]
   }
 ]

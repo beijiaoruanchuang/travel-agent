@@ -1,0 +1,138 @@
+{
+  "source": "synthetic",
+  "budgetFen": 20000,
+  "required": [
+    "museum"
+  ],
+  "days": [
+    {
+      "start": "2026-12-27T09:00+08:00",
+      "end": "2026-12-27T18:00+08:00",
+      "buffer": 30,
+      "fixedFen": 12000,
+      "visits": [
+        {
+          "id": "park",
+          "place": "模拟park",
+          "kind": "park",
+          "feeFen": 1000,
+          "stay": 60,
+          "queue": 10,
+          "opensAt": "2026-12-27T09:00+08:00",
+          "closesAt": "2026-12-27T16:00+08:00",
+          "value": 3
+        },
+        {
+          "id": "gallery",
+          "place": "模拟gallery",
+          "kind": "gallery",
+          "feeFen": 4000,
+          "stay": 60,
+          "queue": 10,
+          "opensAt": "2026-12-27T09:00+08:00",
+          "closesAt": "2026-12-27T16:00+08:00",
+          "value": 8
+        }
+      ],
+      "from": "start",
+      "to": "hotel"
+    },
+    {
+      "start": "2026-12-28T09:00+08:00",
+      "end": "2026-12-28T18:00+08:00",
+      "buffer": 30,
+      "fixedFen": 0,
+      "visits": [
+        {
+          "id": "museum",
+          "place": "模拟museum",
+          "kind": "museum",
+          "feeFen": 2000,
+          "stay": 60,
+          "queue": 10,
+          "opensAt": "2026-12-28T09:00+08:00",
+          "closesAt": "2026-12-28T16:00+08:00",
+          "value": 5
+        }
+      ],
+      "from": "hotel",
+      "to": "station"
+    }
+  ],
+  "legs": [
+    {
+      "from": "start",
+      "to": "park",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "start",
+      "to": "gallery",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "start",
+      "to": "hotel",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "park",
+      "to": "hotel",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "gallery",
+      "to": "hotel",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "hotel",
+      "to": "museum",
+      "mode": "rail",
+      "source": "synthetic",
+      "feeFen": 3000,
+      "minutes": 90,
+      "walkMeters": 200,
+      "departure": "2026-12-28T10:00+08:00",
+      "buffer": 20
+    },
+    {
+      "from": "museum",
+      "to": "station",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    },
+    {
+      "from": "hotel",
+      "to": "station",
+      "mode": "bus",
+      "source": "synthetic",
+      "feeFen": 500,
+      "minutes": 25,
+      "walkMeters": 200
+    }
+  ]
+}

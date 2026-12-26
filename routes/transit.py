@@ -52,6 +52,9 @@ class BeijingModes:
         self.limit = natural(limit)
         self.cache = {}
         self.errors = set()
+        self.next_request = 0
+        self.retries = 0
+        self.hits = 0
 
     def add_point(self, pid, point):
         self.points[pid] = self.walk.add_point(pid, point)
@@ -59,12 +62,14 @@ class BeijingModes:
     def _load(self, a, b, at, transit):
         cache_key = (a, b, at if transit else None)
         if cache_key in self.cache:
+            self.hits += 1
             return self.cache[cache_key]
-        if len(self.cache) >= self.limit:
+        if len(self.cache) + self.retries >= self.limit:
             self.errors.add("query_limit")
             return []
         self.cache[cache_key] = rows = []
-        time.sleep(1.1)
+        time.sleep(max(0, self.next_request - time.monotonic()))
+        self.next_request = time.monotonic() + 1.1
         if not transit:
             row = self.walk.query(a, b, "walk", at)
             if "reason" in row:
@@ -101,5 +106,19 @@ class BeijingModes:
         if not self.key or not self.points.get(a) or not self.points.get(b):
             self.errors.add("missing_key_or_point")
             return []
-        walk = self._load(a, b, at, False)
-        return walk if walking_only else walk + self._load(a, b, at, True)
+        def load(transit, fallback=False):
+            failures = {"transit_network_error"} if transit else {"timeout", "network_error"}
+            previous = self.errors & failures
+            self.errors.difference_update(failures)
+            rows = self._load(a, b, at, transit)
+            if (not fallback and not rows and self.errors & failures and self.retries < 2
+                    and len(self.cache) + self.retries < self.limit):
+                self.retries += 1
+                self.cache.pop((a, b, at if transit else None), None)
+                self.errors.difference_update(failures)
+                rows = self._load(a, b, at, transit)
+            self.errors.update(previous)
+            return rows
+
+        walk = load(False)
+        return walk if walking_only else walk + load(True, bool(walk))

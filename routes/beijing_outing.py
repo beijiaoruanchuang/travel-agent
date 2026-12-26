@@ -90,8 +90,11 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
             priority = result["decision"]["preference"]
             metric = {"fast": -route["slack"], "less_walk": choice["walkMeters"],
                       "few_transfers": choice["transfers"]}[priority]
+            first_match = next((i for i, k in enumerate(group)
+                                if items[k]["kind"] in features or any(
+                                    e["feature"] in features for e in evidence[k]["evidence"])), len(keys))
             rank = (not group, -len(wishes & kinds), -len(matches), metric,
-                    -route["slack"], choice["walkMeters"], group)
+                    -route["slack"], choice["walkMeters"], first_match, group)
             if context.get("repair"):
                 rank = (metric, *rank)
             visits = [dict(place=items[k]["place"], category=items[k]["kind"],
