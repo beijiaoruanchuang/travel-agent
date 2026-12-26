@@ -214,3 +214,15 @@ python -m unittest discover -s tests -v 通过 208/208，python -X utf8 -m route
 详见 [命令、数据口径、两轮在线验收及限制](C-route-acceptance.md)。高德、硅基流动、千帆真实公开请求跑通，缓存命中与重试已观察，首轮仍需 19.49–26.49 秒。新增可确认的模型后续修改、同类备选偏好比较、四条标日期的公开点评摘要、多日预算求解器。两日真实地图交通费用估算 5 元，其余费用与开放时间为模拟条件。跨城班次需外部提供。未接真实用户账户或 Android。
 
 python -m unittest discover -s tests -v 通过 220/220。routes.check_memory_link 和 routes.outing_replay 通过。未持久化凭据，未改其他成员模块、未推送，无后台任务。原五项换行差异保留。后续优先解决首轮延迟、公交未解析候选、多日对话入口和 A/B 同构建联调。
+
+## 第二十九轮 · 队友反馈核对（只读代码审计）
+
+git fetch origin 后 main 为 bc4df78，已通过 PR #2 合入 C 至 0ccb278。memory/README.md 的第 1 周说明来自 920341b，“只有 remaining_minutes”已过时。main 已有 routes/amap.py、beijing_outing.py、experience_sources.json 和 contracts/route-v1.md。C 本地另有 fa55873 至 52b7a68 共四个提交尚未同步。A 的 Android 收件箱和重启恢复未见实现。B 的 memory/service.py 第 1571、1639 行仍返回路线及预算未知，1655 行未采纳，2767 行导出未接入。routes/replan.py 的 adopt 仅允许 fixture。creative 只有公开字段投影，正式作品、裁切和导出未交付。此次核对未改业务代码、未重跑测试、未推送。
+
+后续优先补 C 的真实路线可采纳提案和 Trip/Stop 映射，与 A 对接持久化、与 B 对接建议结果；另补可重开私人小册、朋友清单和 JPEG/PDF 导出。以主分支端到端结果验收。
+
+## 第三十轮 · 路线与 Agent 业务闭环 · b7f024a
+
+[接口、命令与实测结果](C-agent-route.md)。B 的 suggest / revisePlan 由 C 适配器调用，输出路程、预算和修改差值。用户确认后保存 planned 行程，SQLite 支持版本冲突、幂等重试、重开重算和撤销。命令行 --trip-db 可使用持久化入口。高德真实查询配模拟日程，移除可选站增加余量 24 分钟，已知交通费 3 元，场馆费用未知。临时测试库已清理。
+
+python -m unittest discover -s tests -v 通过 231/231。临时 origin/main bc4df78 叠加 C 分支路线代码和测试共 271/271 通过。python -X utf8 -m routes.check_agent_trip 和 --live 均跑通。没有改 B 或 Android，无后台任务，未推送。原五项换行差异保留。下一步 A 接入确认与重开页面，B 的调用方改走 C 适配入口；直接裸调 B 仍保留旧占位逻辑。创作模块另行处理。
