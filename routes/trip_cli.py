@@ -14,6 +14,10 @@ def summary(snapshot):
     if not trip:
         return f"行程版本 {snapshot['revision']} · 尚无已采纳路线"
     if trip.get("kind") == "multiday":
+        if trip["status"] == "finished":
+            return f"行程已结束 · 实际支出 {trip['actualFen']/100:g} 元"
+        if trip["route"]["status"] == "refresh_required":
+            return f"已结束 {len(trip['progress'])} 天 · 后续路线待重算"
         return f"已保存版本 {snapshot['revision']} · {len(trip['route']['days'])} 天 · 预计 {trip['route']['spentFen']/100:g} 元"
     if trip["status"] == "finished":
         return f"行程已结束 · {trip['arrival']}"
@@ -32,6 +36,8 @@ class TripCommands:
     def __init__(self, service, store, session, owner, trip_id):
         self.service, self.store, self.session = service, store, session
         self.scope = owner, trip_id
+        if session.recall_index and session.recall_index.scope != self.scope:
+            raise ValueError("MEMORY_SCOPE_MISMATCH")
         self.pending = None
         self.seen = store.read(*self.scope)
         self.instance = uuid4().hex
@@ -43,6 +49,9 @@ class TripCommands:
         if (payload.get("owner"), payload.get("tripId")) != self.scope:
             raise ValueError("SCOPE_MISMATCH")
         try:
+            if command == "atStop":
+                return dict(ok=True, data=dict(inspiration=self.session.at_stop(
+                    payload["stopId"], payload["at"], dismiss=payload.get("dismiss"))))
             if command not in ("suggest", "revisePlan", "undoTrip"):
                 return self.service.execute(command, payload)
             if self.agent is None or (command == "suggest" and self.agent_revision != self.session.revision):

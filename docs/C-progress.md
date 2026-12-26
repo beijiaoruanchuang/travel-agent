@@ -244,3 +244,13 @@ python -m unittest discover -s tests -v 本分支 241/241 通过，含 tests/tes
 [复测、接口、数据来源和产品方案差距](C-route-P1.md)。多日行程支持预览、预算与日期调整、二次核算后采纳、离线读库及撤销。单日和多日新增延误情景试算。保留体验的替代推荐支持本地候选和按核验地点名检索。公开口碑覆盖 7 处 12 条，独立玩法索引有 7 处 8 条已核验资料。
 
 feature/route-creative 下 python -m unittest discover -s tests -v 通过 257/257，含 tests/test_route_p1.py 16 项。临时 origin/main 9505f69 叠加 283363d 之后 C 的 P0、P1 代码与测试通过 297/297，合成 routes.check_agent_trip 通过。多日 CLI 临时库写入及重新读库通过。网页来源已核对，本轮交通和地点检索为测试数据，未实测真机、高德多日或铁路票务。无后台任务，未推送。A/B/D 未改，原五项换行差异保留。下一步优先补跨日执行恢复、一片街区的实勘数据和在站个人素材找回，作品另行开发。
+
+## 第三十四轮 · 授权收藏、在站找回与跨日重排
+
+feature/route-creative，基于 fc2c18a。本轮联调方式如下。
+
+- routes/recall_index.py 的 RecallIndex(owner, trip_id, read_saved, service=service) 传给 OutingSession 的 recall_index。宿主每次提供当前授权列表。独立本地收藏也可用 outing_chat 的 --saved-file 配合 --owner、--trip-id。字段见 tests/test_route_continuity.py 的 Recall。需要 owner、tripId 或 global 范围、companionScope、active、allowRecall、placeId（候选稳定 ID）、savedId、kind（pose、viewpoint、dish）、action、sourceId、from、until。关联历史素材另带 historyTrip 和 episodeId，使用 B 的 snapshot 和 get 重新验证 visited 及素材可用状态。独立 CLI 没有持久化的 B 历史，不可用时不展示。
+- 起步按出发时刻从同类候选中优先试排收藏，受预约、用户固定项和路线可行性约束。savedStops 仅提示有收藏。TripCommands.execute 调用 atStop，带 owner、tripId、stopId、at，可带 dismiss 指定 savedId。命令行输入“我在地点全名”。一次显示一个动作，仅当前会话忽略，不写到访。撤权会隐藏提示，不擅改已采纳路线。
+- routes/multiday_agent.py 新增 finishDay，沿用版本和操作 ID，传 date、anchor（当日终点 ID）、arrival、visited（本人报告的计划站 ID 列表，可空）、spentFen、可选 readyAt（次日最早可出发时间）。提交后用最新 tripRevision 重新 suggest、确认采纳。原计划前缀和实际事件分存，跳过的必去站若无后续日期候选会阻断。已走天数不参与新优化，剩余预算扣除实际支出。锁定班次错过且无替代时保留事实，待宿主补票务数据。当前按日结算，尚不支持多日中途逐站续排。
+- routes/experience_sources.json 增加 12 处，来源为西城区政府[名录第三页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html)和[第四页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html)。2026-12-26 按索引精确匹配可用 19 处、20 项玩法。未实勘，开放与收费须另核。python -m routes.web_evidence --probe 同页复用一次请求，名录按行核对。已用网页工具核对两页，自动探测用模拟响应测试，未实测所有来源可达性。
+- python -m unittest discover -s tests -v 通过 265/265，含本轮 8 项。临时 origin/main 9505f69 叠加从 283363d 至本轮的 C 路线与测试通过 305/305。未改 A/B/D，未推送，无后台任务。下一步接入 A 的授权收藏与在站入口、B 的真实历史素材实例，实测高德同店命中和跨日班次变更。

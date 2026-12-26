@@ -4,7 +4,62 @@ from time import monotonic
 from uuid import uuid4
 
 from .multiday import optimize
-from .providers import natural
+from .providers import natural, instant
+
+
+def finish_day(trip, request):
+    """Record a reported overnight arrival, never infer visited places."""
+    if not trip or trip.get("kind") != "multiday" or trip["status"] == "finished":
+        raise ValueError("NO_ACTIVE_DAY")
+    progress = trip.setdefault("progress", [])
+    days = trip["route"]["days"]
+    day = days[len(progress)]
+    arrival = instant(request["arrival"])
+    if (request["date"] != day["date"] or request["anchor"] != day["steps"][-1]["destination"]
+            or progress and arrival <= instant(progress[-1]["arrival"])
+            or arrival <= instant(day["start"])):
+        raise ValueError("INVALID_DAY_ARRIVAL")
+    visited = request["visited"]
+    offered = {s["destination"] for s in day["steps"] if "place" in s}
+    if not isinstance(visited, list) or not set(visited) <= offered or len(set(visited)) != len(visited):
+        raise ValueError("INVALID_VISITS")
+    ready = request.get("readyAt", request["arrival"])
+    if instant(ready) < arrival:
+        raise ValueError("INVALID_READY_TIME")
+    progress.append(dict(date=day["date"], arrival=request["arrival"], readyAt=ready, anchor=request["anchor"],
+                         visited=visited, spentFen=natural(request["spentFen"])))
+    done = len(progress) == len(days)
+    trip["status"] = "finished" if done else "active"
+    trip["route"]["status"] = "finished" if done else "refresh_required"
+    trip["actualFen"] = sum(e["spentFen"] for e in progress)
+    return trip
+
+
+def remaining(data, saved, factory, memory):
+    events = saved.get("progress", []) if saved else []
+    if not events:
+        return optimize(data, provider=factory(), memory=memory)
+    work = deepcopy(data)
+    work["days"] = work["days"][len(events):]
+    spent = sum(e["spentFen"] for e in events)
+    seen = {pid for e in events for pid in e["visited"]}
+    work["required"] = sorted(set(work.get("required", [])) - seen)
+    work["budgetFen"] -= spent
+    start = events[-1]["readyAt"]
+    next_day = work["days"][0]
+    if instant(start) > instant(next_day["start"]):
+        next_day["start"] = start
+    if work["budgetFen"] < 0 or instant(next_day["start"]) >= instant(next_day["end"]):
+        reason = "trip_budget" if work["budgetFen"] < 0 else "missed_day"
+        return dict(status="blocked", rejected={reason: 1}, budgetFen=data["budgetFen"])
+    for day in work["days"]:
+        day["visits"] = [v for v in day["visits"] if v["id"] not in seen]
+    result = optimize(work, provider=factory(), memory=memory)
+    result.update(budgetFen=data["budgetFen"], actualFen=spent, completedDays=len(events))
+    if "days" in result:
+        result["days"] = saved["route"]["days"][:len(events)] + result["days"]
+        result["spentFen"] += spent
+    return result
 
 
 class MultiDayAgent:
@@ -30,7 +85,7 @@ class MultiDayAgent:
         p = deepcopy(payload)
         if (p.get("owner"), p.get("tripId")) != self.scope:
             raise ValueError("SCOPE_MISMATCH")
-        if command not in ("suggest", "revisePlan", "undoTrip"):
+        if command not in ("suggest", "revisePlan", "undoTrip", "finishDay"):
             return self.service.execute(command, p)
         op = p["operationId"]
         if not isinstance(op, str) or not op.strip():
@@ -39,14 +94,16 @@ class MultiDayAgent:
         base = natural(p["tripRevision"])
         common = {"owner", "tripId", "operationId", "tripRevision", "baseRevision"}
         undo = command == "undoTrip"
+        finish = command == "finishDay"
         adopt = command == "revisePlan" and p.get("adopt") is True
-        extra = ({"target"} if undo else {"proposalId", "confirmationId", "adopt"} if adopt
+        extra = ({"date", "anchor", "arrival", "visited", "spentFen"} if finish else
+                 {"target"} if undo else {"proposalId", "confirmationId", "adopt"} if adopt
                  else {"proposalId", "budgetFen", "move"} if command == "revisePlan" else set())
-        if p.keys() - common - extra:
+        if p.keys() - common - extra - ({"readyAt"} if finish else set()):
             raise ValueError("UNSUPPORTED_MULTIDAY_EDIT")
         response = dict(ok=True, command=command, operationId=op, revision=self.service.revision,
                         unknowns=[], changed=[], nextActions=["review_proposal"])
-        if adopt or undo:
+        if adopt or undo or finish:
             saved = self.store.receipt(*self.scope, op, request)
             if saved:
                 return self._saved(response, saved, adopt)
@@ -57,11 +114,18 @@ class MultiDayAgent:
             raise ValueError("TRIP_REVISION_CONFLICT")
         if natural(p["baseRevision"]) != self.service.revision:
             raise ValueError("MEMORY_REVISION_CONFLICT")
-        if undo:
+        if undo or finish:
+            if finish and not extra <= p.keys():
+                raise ValueError("MISSING_DAY_FACTS")
+            if finish and current["trip"] and current["trip"]["route"]["status"] == "refresh_required":
+                raise ValueError("REPLAN_BEFORE_NEXT_DAY")
             saved = self.store.commit(*self.scope, op, request)
             self.pending = None
             return self._saved(response, saved, False)
         memory = self._memory()
+        progress = (current["trip"] or {}).get("progress", [])
+        if current["trip"] and current["trip"]["status"] == "finished":
+            raise ValueError("TRIP_FINISHED")
         data = deepcopy(self.data)
         if command == "suggest" and current["trip"]:
             saved = current["trip"]
@@ -85,8 +149,10 @@ class MultiDayAgent:
             if "budgetFen" in p:
                 data["budgetFen"] = natural(p["budgetFen"])
             if "move" in p:
+                if any(p["move"]["date"] <= e["date"] or p["move"]["id"] in e["visited"] for e in progress):
+                    raise ValueError("DAY_COMPLETED")
                 move_visit(data, p["move"])
-        route = optimize(data, provider=self.factory(), memory=self.memory)
+        route = remaining(data, current["trip"], self.factory, self.memory)
         if (memory != self._memory() or p["baseRevision"] != self.service.revision
                 or base != self.current()["revision"]):
             raise ValueError("STALE_PREVIEW")
@@ -94,8 +160,9 @@ class MultiDayAgent:
         if adopt:
             if route != proposal["route"] or self.clock()-created > 300:
                 raise ValueError("ROUTE_CHANGED_REVIEW_AGAIN")
-            route["status"] = "planned"
-            trip = dict(kind="multiday", status="planned", owner=self.scope[0], tripId=self.scope[1],
+            route["status"] = "active" if progress else "planned"
+            trip = dict(kind="multiday", status="active" if progress else "planned", progress=progress,
+                        owner=self.scope[0], tripId=self.scope[1],
                         locks=locks(data), moves=[dict(id=v["id"], date=d["start"][:10])
                             for d in data["days"] for v in d["visits"] if v.get("selectedDate")],
                         route=route, proposalId=p["proposalId"], memoryRevision=p["baseRevision"])

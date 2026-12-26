@@ -148,7 +148,8 @@ class NoRoute(ValueError):
 class OutingSession:
     """Single-writer preview with immutable receipts and bounded map snapshot lifetime."""
     def __init__(self, discovery, intent, provider, *, clock=time.monotonic, review=None,
-                 memory=None, contributions=None, locate=None, follow_model=None, restored=None):
+                 memory=None, contributions=None, locate=None, follow_model=None, restored=None, recall_index=None):
+        self.recall_index = recall_index
         self.persist = None
         self.discovery = discovery
         self.catalog = {**discovery["items"], **discovery["reserves"]}
@@ -162,6 +163,8 @@ class OutingSession:
         self.review = review
         self.memory = memory
         self.snapshot = memory.read() if memory else None
+        if recall_index and self.snapshot and recall_index.scope != (self.snapshot.owner, self.snapshot.trip_id):
+            raise ValueError("MEMORY_SCOPE_MISMATCH")
         self.contributions = contributions
         self.clock, self.created = clock, clock()
         self.history, self.receipts = [], {}
@@ -200,7 +203,8 @@ class OutingSession:
             plan.update(owner=snapshot.owner, tripId=snapshot.trip_id)
             context.update(owner=snapshot.owner, tripId=snapshot.trip_id)
             hypotheses, bindings = snapshot.hypotheses, snapshot.bindings
-        if compare and snapshot and not repair and not context["sequence"]:
+        if compare and (snapshot or self.recall_index) and not repair and not context["sequence"]:
+            saved = self._saved(state)
             features = _resolve(plan, context, hypotheses, bindings)
             for old, item in items.items():
                 if old in context["retain"] or old in state["pinned"] or old in state["queues"] or old in state["hours"]:
@@ -210,7 +214,7 @@ class OutingSession:
                     continue
                 def score(k):
                     edges = GRAPH.lookup(self.catalog[k], state["start"].date())["evidence"]
-                    return (sum(e["feature"] in features for e in edges), k == primary)
+                    return (k in saved, sum(e["feature"] in features for e in edges), k == primary)
                 eligible = [k for k in self.catalog if k in state["pool"] and k not in state["excluded"]
                             and self.catalog[k]["kind"] == item["kind"]]
                 best = max(eligible, key=score, default=old)
@@ -295,6 +299,19 @@ class OutingSession:
         for prior in self.history:
             prior.pop("pick", None)
 
+    def _saved(self, state):
+        return self.recall_index.match(self.catalog, state["start"].isoformat(), state["companions"]) if self.recall_index else {}
+
+    def at_stop(self, pid, at, *, dismiss=None):
+        if not self.recall_index or self.finished or pid not in {v["sourceId"] for v in self.state["pick"]["visits"]}:
+            return None
+        matches = self.recall_index.match({pid: self.catalog[pid]}, at, self.state["companions"])
+        tip = matches.get(pid)
+        if dismiss and tip and tip["savedId"] == dismiss:
+            self.recall_index.dismissed.add(dismiss)
+            return None
+        return tip
+
     def _present(self, output):
         result = deepcopy(output)
         if result["suggestion"]:
@@ -306,6 +323,9 @@ class OutingSession:
                      for k, n in zip(pick["route"]["order"], pick["names"])]
             pick["map"] = map_view(pick["route"], stops)
             attach_tips(result["suggestion"], self.contributions, datetime.now(BEIJING).date())
+            if self.recall_index:
+                matches = self._saved(self.state)
+                pick["savedStops"] = [v["sourceId"] for v in pick["visits"] if v["sourceId"] in matches]
             for visit in result["suggestion"]["visits"]:
                 visit["reviews"] = public_reviews(self.catalog[visit["sourceId"]], datetime.now(BEIJING).date())
                 visit["sources"] = fusion(visit)
@@ -765,6 +785,8 @@ def display(output):
         label = "估计剩余步行上限" if output.get("progress") else "全程步行上限"
         print(f"{label} {output['maxWalk']} 米")
     for visit, stage in zip(pick["visits"], pick["route"]["timeline"]):
+        if visit["sourceId"] in pick.get("savedStops", []):
+            print(f"  {visit['place']}有你的收藏，抵达后可输入“我在{visit['place']}”。")
         print(f"  {visit['place']} · {stage['arrival'][11:16]} 抵达，排队 {stage['queue']} 分钟，"
               f"另等 {stage['wait']} 分钟，{stage['begin'][11:16]} 入场，停留 {stage['stay']} 分钟，"
               f"{stage['departure'][11:16]} 离开")
@@ -821,6 +843,7 @@ def run(runtime):
                         help="Send unrecognized follow-ups and category order to SiliconFlow for confirmation")
     parser.add_argument("--follow", action="append", help="Replay one local edit. Repeat for multiple turns.")
     parser.add_argument("--tips-file", type=Path, help="Local JSON list of moderated first-party tips")
+    parser.add_argument("--saved-file", type=Path, help="Private owner-approved inspiration links")
     parser.add_argument("--memory-file", type=Path, help="Local approved memory snapshot, never sent to a model")
     parser.add_argument("--owner")
     parser.add_argument("--trip-id")
@@ -856,6 +879,10 @@ def run(runtime):
     contributions = (lambda: json.loads(args.tips_file.read_text(encoding="utf-8-sig"))) if args.tips_file else None
     options = dict(follow_model=model_key if args.model_follow else None, contributions=contributions,
                    memory=memory, locate=lambda name: resolve(name, token, details=True))
+    if args.saved_file:
+        from .recall_index import RecallIndex
+        options["recall_index"] = RecallIndex(args.owner, args.trip_id,
+            lambda: json.loads(args.saved_file.read_text(encoding="utf-8-sig")), service=service if args.trip_db else None)
     if args.resume:
         points = {s["stopId"]: s.get("point") for s in saved["trip"]["stops"]}
         trips = TripCommands.resume(service, store, args.owner, args.trip_id,
@@ -904,6 +931,11 @@ def run(runtime):
             break
         index += 1
         try:
+            if text.startswith("我在") and args.saved_file:
+                visits = [v for v in session.state["pick"]["visits"] if v["place"] == text[2:]]
+                tip = session.at_stop(visits[0]["sourceId"], datetime.now(BEIJING).isoformat()) if len(visits) == 1 else None
+                print(tip["action"] if tip else "当前站没有可用的收藏。")
+                continue
             if trips and text in trips.commands:
                 print(trips.run(text))
                 continue

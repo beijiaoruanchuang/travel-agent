@@ -50,16 +50,24 @@ def request(host, path, body=None, token=None):
         conn.close()
 
 
-def probe(source):
+def probe(source, cache=None):
     if source not in SOURCES:
         raise ValueError("unregistered source")
     url = urlsplit(source["url"])
-    page = request(url.hostname, url.path)
+    cache = {} if cache is None else cache
+    if source["url"] not in cache:
+        cache[source["url"]] = request(url.hostname, url.path)
+    page = cache[source["url"]]
     if not page:
         return {"status": "unavailable", "place": source["place"]}
     page = re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.I | re.S)
     content = re.sub(r"\s+", "", unescape(re.sub(r"<[^>]*>", "", page)))
-    found = all(x in content for x in [source["place"], source["address"], *source["markers"]])
+    targets = [source["place"], source["address"], *source["markers"]]
+    sections = [content]
+    if "pnidpv32pnpagenumpv" in url.path:
+        sections = [re.sub(r"\s+", "", unescape(re.sub(r"<[^>]*>", "", row)))
+                    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.I | re.S)]
+    found = any(all(x in section for x in targets) for section in sections)
     return {"status": "markers_found" if found else "needs_review", "place": source["place"],
             "url": source["url"], "leads": extract(source["place"], content)}
 
@@ -120,7 +128,8 @@ def search_public(city, place, token):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--probe"]:
-        result = [probe(s) for s in SOURCES]
+        cache = {}
+        result = [probe(s, cache) for s in SOURCES]
     elif sys.argv[1:2] == ["--prompt"] and len(sys.argv) == 4 and sys.stdin.isatty():
         result = search_public(*sys.argv[2:], getpass.getpass("Qianfan API key: "))
     elif len(sys.argv) == 3:

@@ -83,7 +83,10 @@ class TripStore:
             latest = self._read(db, scope)
             if latest["revision"] != base:
                 raise ValueError("TRIP_REVISION_CONFLICT")
-            if request["command"] == "progress":
+            if request["command"] == "finishDay":
+                from .multiday_agent import finish_day
+                trip, previous = finish_day(latest["trip"], request), None
+            elif request["command"] == "progress":
                 trip, previous = progress_event(latest["trip"], request), None
             elif request["command"] == "undoTrip":
                 if latest["previous"] is None or request["target"] != latest["operationId"]:
