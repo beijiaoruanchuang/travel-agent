@@ -69,7 +69,7 @@ def preview(plan, context, items, provider, hypotheses, bindings, *, intent=None
                 continue
             if context.get("sequence") and tuple(context["sequence"]) != group:
                 continue
-            order = ["start", *group, "station"]
+            order = [context.get("originId", "start"), *group, "station"]
             result = transport(dict(plan, order=order), LocalWalk(provider), context, hypotheses, bindings,
                                prefer=None if prefer == "none" else prefer, max_walk=context.get("maxWalk"))
             choice = result["suggestion"]
