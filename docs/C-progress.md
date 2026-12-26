@@ -208,3 +208,9 @@ python -m unittest discover -s tests -v 通过 201/201，含 16416 种组合与�
 python -m unittest discover -s tests -v 通过 208/208，python -X utf8 -m routes.check_memory_link 通过，离线回放已执行。当前进程未提供 AMAP_WEB_KEY，本轮未验证真实在途交通。未改 Android、B 或共享协议，未推送，无后台任务，保留原五项换行差异。
 
 下一步按同一条北京路线实测地图检索、改线延迟和错误恢复，与 A、B 联调同一设备上的进度恢复、授权位置及真实到访确认。验收按连续行程，不以单元测试数量代替产品完成度。
+
+## 第二十八轮 · 五项路线能力交付 · 2ad280b
+
+详见 [命令、数据口径、两轮在线验收及限制](C-route-acceptance.md)。高德、硅基流动、千帆真实公开请求跑通，缓存命中与重试已观察，首轮仍需 19.49–26.49 秒。新增可确认的模型后续修改、同类备选偏好比较、四条标日期的公开点评摘要、多日预算求解器。两日真实地图交通费用估算 5 元，其余费用与开放时间为模拟条件。跨城班次需外部提供。未接真实用户账户或 Android。
+
+python -m unittest discover -s tests -v 通过 220/220。routes.check_memory_link 和 routes.outing_replay 通过。未持久化凭据，未改其他成员模块、未推送，无后台任务。原五项换行差异保留。后续优先解决首轮延迟、公交未解析候选、多日对话入口和 A/B 同构建联调。
