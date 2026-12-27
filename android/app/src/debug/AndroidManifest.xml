@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 仅调试包：局域网更新需要安装权限和明文 HTTP。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application android:networkSecurityConfig="@xml/network">
+        <receiver android:name=".InstallReceiver" android:exported="false"/>
+    </application>
+</manifest>

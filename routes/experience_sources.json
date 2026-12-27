@@ -1,0 +1,333 @@
+[
+  {
+    "place": "北京荷田书苑",
+    "district": "西城区",
+    "address": "大石碑胡同15号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv105pnpagenumpv1.html",
+    "reviewed": "2026-12-23",
+    "state": "conflict",
+    "feature": "bookstore",
+    "activity": "书店服务待复核，区政府资料列为住宿服务",
+    "markers": [
+      "住宿服务"
+    ]
+  },
+  {
+    "place": "鲁迅书店",
+    "district": "西城区",
+    "address": "宫门口二条19号",
+    "url": "https://www.beijing.gov.cn/ywdt/gqrd/202404/t20240423_3632806.html",
+    "published": "2024-04-23",
+    "reviewed": "2026-12-23",
+    "state": "historical",
+    "feature": "craft",
+    "activity": "查找文创展销区，先确认现状",
+    "markers": [
+      "文创展销"
+    ]
+  },
+  {
+    "place": "广福观",
+    "district": "西城区",
+    "address": "烟袋斜街37号",
+    "url": "https://www.bjxch.gov.cn/zt/schjmp/xxxq/pnidpv932670.html",
+    "published": "2026-05-27",
+    "reviewed": "2026-12-23",
+    "state": "reviewed",
+    "feature": "lettering",
+    "activity": "观察山门石刻题字",
+    "markers": [
+      "石门额"
+    ],
+    "expires": "2027-03-23"
+  },
+  {
+    "place": "望京体育公园",
+    "district": "朝阳区",
+    "address": "望京湖光中街",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738618.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "jogging",
+    "activity": "沿慢跑道走一段，留意沿途的雕塑和花架。设施以现场为准。",
+    "markers": ["慢跑道", "雕塑", "花架"]
+  },
+  {
+    "place": "和趣园",
+    "district": "朝阳区",
+    "address": "望京街10号",
+    "url": "https://yllhj.beijing.gov.cn/ggfw/bjsggml/sqgy/cyq/202206/t20220613_2738634.shtml",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "rest",
+    "activity": "园林局将望京SOHO和趣园列为社区公园，可考虑短暂休息。名录有望京街、望京东街两种写法，请核对入口。",
+    "markers": ["社区公园"]
+  },
+  {
+    "place": "望京伯爵城中央公园",
+    "district": "朝阳区",
+    "address": "望京街7号",
+    "url": "https://gs.ctrip.com/html5/you/sight/beijing1/4679211.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "trees",
+    "activity": "携程景点介绍提到多种树木，可沿途找找不同的树形。页面地址与地图写法不同，先核对入口和开放情况。",
+    "markers": ["羽毛球"]
+  },
+  {
+    "place": "新华书店(地安门店)",
+    "district": "东城区",
+    "address": "地安门外大街156号",
+    "url": "https://xinwen.bjd.com.cn/content/s68c2db40e4b02424b0c012e8.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "check",
+    "feature": "central_axis",
+    "activity": "北京日报报道的为宝书局有中轴线主题读物。地图与政府资料的行政区不一致，请核对门牌和店名。",
+    "markers": ["为宝书局"]
+  },
+  {
+    "place": "中国钱币博物馆",
+    "district": "西城区",
+    "address": "西交民巷17号",
+    "url": "https://wwj.beijing.gov.cn/bjww/362771/362773/743761773/index.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "coin_history",
+    "activity": "时间紧可先看二层古代钱币，比较不同朝代的造型；有余量再上三层看近代钱币。出发前核对预约和开放安排。",
+    "markers": ["中国古代钱币陈列", "中国近代钱币陈列"]
+  },
+  {
+    "place": "大千画廊美术馆",
+    "district": "西城区",
+    "address": "南新华街11号",
+    "url": "https://s.visitbeijing.com.cn/index.php/attraction/120399",
+    "districtSource": "https://www.beijing.gov.cn/gongkai/zfxxgk/zfxxgknb/2010nb/qzf/202009/t20200929_2102770.html",
+    "reviewed": "2026-12-24",
+    "expires": "2027-03-24",
+    "state": "reviewed",
+    "feature": "painting",
+    "activity": "认准琉璃厂南新华街馆。若有书画展，挑两幅作品对比用墨和留白。先核对当日展讯，避免误用其他馆的展期。",
+    "markers": ["琉璃厂", "南新华街11号"]
+  },
+  {
+    "place": "景山公园",
+    "district": "西城区",
+    "address": "景山西街44号",
+    "url": "https://gygl.beijing.gov.cn/mlgy/mlgy_lsmy/201911/t20191129_732675.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "沿山脊辨认五座亭子，以万春亭为中心，比较东西两侧各亭的布局。登山前先评估体力。",
+    "markers": ["周赏亭", "万春亭", "富览亭"]
+  },
+  {
+    "place": "北海公园",
+    "district": "西城区",
+    "address": "文津街1号",
+    "url": "https://gygl.beijing.gov.cn/mlgy/mlgy_lsmy/201911/t20191129_732583.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "从湖岸看琼岛，找出白塔和山下殿宇的高低层次。",
+    "markers": ["琼岛", "白塔"]
+  },
+  {
+    "place": "恭王府",
+    "district": "西城区",
+    "address": "前海西街17号",
+    "url": "https://wwj.beijing.gov.cn/bjww/wwjzzcslm/1737418/1738088/1742745/545949/index.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "比较府邸与花园的布局，留意后罩楼背面的窗户。先核对开放区域和预约。",
+    "markers": ["锡晋斋", "后罩楼"]
+  },
+  {
+    "place": "景山公园",
+    "district": "西城区",
+    "address": "景山西街44号",
+    "url": "https://gygl.beijing.gov.cn/xxgk/xxgk_gyxx/202405/t20240506_3661462.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "photos",
+    "activity": "资料提到从寿皇殿区域能拍到万春亭。合照可试着把亭子留在人物上方，先确认现场开放、拍摄规则和通行空间。",
+    "markers": ["寿皇殿", "万春亭"]
+  },
+  {
+    "place": "北京空竹博物馆",
+    "district": "西城区",
+    "address": "报国寺小星胡同9号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "craft",
+    "activity": "对照图片和实物，找一找空竹的形状差异。",
+    "markers": [
+      "实物陈列"
+    ]
+  },
+  {
+    "place": "北京红楼文化艺术博物馆",
+    "district": "西城区",
+    "address": "南菜园街12号大观园公园内",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "挑一处园林景观与读过的红楼场景对照。",
+    "markers": [
+      "古典园林"
+    ]
+  },
+  {
+    "place": "北京通信电信博物馆",
+    "district": "西城区",
+    "address": "骡马市大街9号中国联通北京分公司总部大楼",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "exhibition",
+    "activity": "比较旧通信方式与今天的手机。",
+    "markers": [
+      "电信事业"
+    ]
+  },
+  {
+    "place": "北京郭守敬纪念馆",
+    "district": "西城区",
+    "address": "德胜门西大街甲60号汇通祠内",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "沿小径观察转弯处的园林景观变化。",
+    "markers": [
+      "曲折小径"
+    ]
+  },
+  {
+    "place": "历代帝王庙",
+    "district": "西城区",
+    "address": "阜成门内大街131号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "从展牌了解与太庙的用途差异。",
+    "markers": [
+      "皇家庙宇"
+    ]
+  },
+  {
+    "place": "宋庆龄故居",
+    "district": "西城区",
+    "address": "后海北沿46号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "观察回廊与亭榭之间的空间关系。",
+    "markers": [
+      "曲径回廊"
+    ]
+  },
+  {
+    "place": "徐悲鸿纪念馆",
+    "district": "西城区",
+    "address": "新街口北大街53号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "painting",
+    "activity": "若有展出，比较素描和国画的线条处理。",
+    "markers": [
+      "素描"
+    ]
+  },
+  {
+    "place": "慈悲庵",
+    "district": "西城区",
+    "address": "太平街19号陶然亭公园内",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "看陶然亭与院落的位置关系。",
+    "markers": [
+      "陶然亭"
+    ]
+  },
+  {
+    "place": "梅兰芳纪念馆",
+    "district": "西城区",
+    "address": "护国寺街9号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "从四合院布局想象梅兰芳晚年的生活场景。",
+    "markers": [
+      "四合院"
+    ]
+  },
+  {
+    "place": "民族文化宫",
+    "district": "西城区",
+    "address": "复兴门内大街49号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "从开放区域观察建筑轮廓与装饰。",
+    "markers": [
+      "建筑独特"
+    ]
+  },
+  {
+    "place": "白塔寺",
+    "district": "西城区",
+    "address": "阜内大街272号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "architecture",
+    "activity": "从开放区域观察白塔轮廓，了解元代遗存。",
+    "markers": [
+      "白色古塔"
+    ]
+  },
+  {
+    "place": "郭沫若纪念馆",
+    "district": "西城区",
+    "address": "前海西街18号",
+    "url": "https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html",
+    "reviewed": "2026-12-26",
+    "expires": "2027-03-26",
+    "state": "reviewed",
+    "feature": "exhibition",
+    "activity": "先确认开放情况，寻找与什刹海有关的生活经历。",
+    "markers": [
+      "全国重点文物保护单位"
+    ]
+  }
+]

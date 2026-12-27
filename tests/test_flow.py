@@ -37,3 +37,21 @@ class Flow(unittest.TestCase):
     def test_unknown_leg(self):
         with self.assertRaises(ValueError):
             remaining_minutes([20, 45], [], 70)
+
+    def test_text_only_visit_is_not_a_video_shot(self):
+        self.trip["episodes"][0]["assetId"] = None
+        events = visits(self.trip)
+        self.assertEqual(len(events), 2)
+        self.assertEqual([s["assetId"] for s in storyboard(events)], ["photo3"])
+
+    def test_missing_permission_and_structured_text_are_not_shared(self):
+        event = self.trip["episodes"][0]
+        del event["share"]
+        self.assertEqual(guide([event]), [])
+        event.update(share=True, tip={"privateNote": "hidden"})
+        self.assertEqual(guide([event]), [])
+
+    def test_invalid_contract(self):
+        for key, value in [("version", True), ("assets", [None])]:
+            with self.assertRaises(ValueError):
+                visits({**self.trip, key: value})

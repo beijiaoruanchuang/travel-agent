@@ -1,0 +1,86 @@
+# Agent API v1（B · 第 1 周假接口）
+
+状态：**内存假接口**，位于 `memory/service.py`。不接真实 OCR、图像/语音/语言模型、网络、Android 收件箱或持久化；不计算路线；作品只生成占位可编辑页，导出返回 `not_connected`。
+
+与本仓库既有 v1 `trip.json` 协议兼容：`AgentService.snapshot()` 可还原为既有 `version=1` 形状，供 `memory.visits`、`creative.guide`、`video.storyboard` 消费。新增对象和命令为增量协议，不改动已有字段语义。
+
+## 1. 对象
+
+| 对象 | 必需信息 | 关键约束 |
+|---|---|---|
+| Source | sourceId、owner、sourceType、receivedAt、timeRole、locationPrecision、status、assetIds、revision | `receivedAt` 与 `observedAt` 分开；`timeRole` 取 captured/imported/ordered/event/unknown；无定位允许 `location=null`，粗定位不得补写历史坐标；`scope` 默认 private；原始分享文字、规范化链接、摘要和来源失效状态保留 |
+| Asset | assetId、sourceId、owner、kind、uri/text、hash、status、timeRole、revision | 原件与导入副本可追踪；`kind` 取 image/audio/video/text；重复分享按 owner+kind+hash 折叠；`tripId` 可空 |
+| Intent | intentId、owner、statement、sourceIds、conditions、purpose、status、scope、revision | 原句与来源必填；状态 open/paused/completed/abandoned；与计划站分开；`tripId` 可空；`scope` 取 this_trip/global/once |
+| Episode | episodeId、owner、tripId、place、assetId、status、share、tip、privateNote、claimIds、sourceIds、revision | status 仅取 planned/candidate/visited/unknown/cancelled/skipped；**只有 visited 进入回忆/公开投影**；`share=true` 才允许公开 place、tip，且非 visited 不能 share=true；`privateNote` 永不进入非 private 作品 |
+| Claim | claimId、owner、episodeId、field、value、evidenceIds、sourceIds、status、revision | field 取 time/place/activity/amount/feeling/booking/companion/purpose；status 取 candidate/confirmed/denied/conflict；每条 claim 至少一条证据；证据类型必须能支持该 fact，如 order 只支持 booking/time/place/amount，image 不支持 feeling/amount |
+| Evidence | evidenceId、owner、sourceId/assetId、kind、locator、snippet、stance、confirmation、revision | 指向原句、OCR 区域、画面、音轨时间段或订单/支付；stance 取 supports/refutes；共同出现不必然互相证明；文本类需原句，OCR 需图片与框，图片/音频需 assetId |
+| Hypothesis | hypothesisId、owner、statement、useScope、companionScope、evidenceIds、basisClaimIds、alternatives、status、scope、confirmed、revision | 状态 candidate/enabled/disabled/denied；模型只可提出 candidate；只有 `explicit=true 且 confirmed=true` 才 enabled；依据 claim 被纠正/遗忘时自动停用 |
+| Feedback | feedbackId、owner、targetType、targetId、action、before、after、presentedIds、scope、operationId、undone、revision | 只记录用户实际看到/选择的候选；未被展示过的素材不能算被拒绝；默认只影响当前作品，跨独立旅程需再次确认 |
+| Work | schema=2、workId、owner、tripId、revision、graphRevision、audience、format、pageMm、pages、locks、status、needsReview、blocked、createdRevision | audience 取 private/friends/public，默认 private；公开投影先按 visited+share 过滤，不拷 privateNote；事实/权限变更后 `needsReview=true`，对外作品撤权后 `blocked=true`；切换受众必须重新过滤，不能直接复制私册 |
+| Job | jobId、kind、operationId、inputDigest、baseRevision、status、attempts、owner、sourceIds、assetIds | `inputDigest` 由内容指纹（来源/素材 hash、原文/规范化链接）、目标旅程、处理步骤和版本组成；独立于用户数据版本；过期模型结果只能丢弃，不能覆盖新纠正；队列任务在来源/素材遗忘或导入撤销时取消 |
+
+所有记录带 `owner` 与 `revision`。查询默认只返回当前 owner 可见内容；跨 owner 视为不存在。
+
+## 2. 命令与版本规则
+
+- 每次写命令带 `operationId`、`baseRevision`。当前服务用一个单调递增的图版本 `revision`（从 0 开始）做保守版本校验；`baseRevision != revision` 返回 `REVISION_CONFLICT`。
+- 同一 `operationId`、同一命令与载荷重复提交，返回首次结果，不重复写入。同一 `operationId` 配不同载荷返回 `OPERATION_ID_REUSED`。
+- 一条命令内部的校验与写入为一个事务：任一校验失败，不留下部分对象、版本或任务变化。
+- 读取型命令 `suggest`、`revisePlan` 不递增版本；它们只生成提案，不写行程路线。
+- 响应信封：
+
+```json
+{
+  "ok": true,
+  "command": "capture",
+  "operationId": "op-1",
+  "revision": 1,
+  "changed": [{"type": "source", "id": "source-1", "revision": 1}],
+  "unknowns": [{"type": "episode", "id": "episode-1", "field": "status", "reason": "需用户确认到访"}],
+  "nextActions": ["recognize"],
+  "data": {}
+}
+```
+
+失败时抛出 `memory.AgentError`，`error.code` 为稳定错误码（如 `STORAGE_FULL`、`SOURCE_NOT_IN_INPUT`、`MISSING_EVIDENCE`、`UNSUPPORTED_FACT`、`SHARE_REQUIRES_VISIT`、`LOCKED_STOP`、`UNDO_CONFLICT`）。异步旧结果不是异常：`applyAsync` 返回 `accepted=false, reason="stale"` 并丢弃。
+
+## 3. 九个命令
+
+| 命令 | 输入要点 | 输出要点 | 失败/降级 |
+|---|---|---|---|
+| `capture` | owner、tripId 可空、原始分享文字/URL、assets 列表（uri/hash/kind/时间/位置）、可选 sourceId 追加 | 收件 Source/Asset（含 invalid 逐项列表）、识别 Job；重复内容折叠不新建素材 | 空间不足 `STORAGE_FULL` 且不保存；失效素材逐项列出且 `saved=false`，不假报成功；只给链接仅保存书签与文本资产，不声称已读正文 |
+| `reconstruct` | 本次 sourceIds（必须属于本次输入）、可选 assetIds 限定、proposals、可选 intents | 候选 Episode/Claim/Evidence/Intent；未归组项、重复照片、冲突、未确定项 | 校验来源归属→时间→证据类型；整批失败不写入，可单独重试；状态由程序推导：预约订单→planned，取消→cancelled，visited 的模型建议最多降为 candidate/unknown；永不直接产生 visited；share 永远初始 false |
+| `suggest` | 本次需求、愿望、候选地点/玩法（candidateId/place/sourceIds/intentIds）、锁定项 | 提案顺序、每站依据、route/budget=unknown、未确定项 | 无地图/路线服务时明确 unknown，不下“来得及”结论；候选无来源标记 unknown，不编造推荐理由；不写库 |
+| `revisePlan` | proposalId 或 proposal、changes（order/move/add/remove/lock/unlock/replace）、可选 adopt | 新提案与差异后顺序、锁定保持、未确定项 | 锁定站不可移动/删除/替换（`LOCKED_STOP`）；冲突保留原提案；`adopt=true` 时明确 `adopted=false`，行程写入由 A/C 的 Trip 存储完成（本服务不直接改路线） |
+| `correct` | targetType/targetId、changes、可选 scope | 新版本、受影响 claim/episode/hypothesis/Work、需重算列表 | 只能改用户可编辑字段；`share=true` 仅允许 visited；状态离开 visited 时自动收回 share 并阻断对外作品；依据变更停用依赖理解、标记相关作品需复核；旧异步结果版本过期后不能覆盖 |
+| `undo` | targetOperationId | 新版本、恢复后的对象差异 | 目标操作之后相关对象又被修改时 `UNDO_CONFLICT`，不覆盖新工作；只回滚该操作触碰的对象，撤销路线不丢新收素材；撤销本身产生新版本 |
+| `learn` | 明确陈述、至少一个 source/evidence/claim/feedback 依据、scope、用途/同行范围/有效期、explicit/confirmed | Hypothesis（默认 candidate，明确确认才 enabled）与未确定项 | 无依据 `MISSING_BASIS`；隐式行为不能启用长期偏好；已被否认的同一陈述不会被隐式重扫写回 |
+| `forget` | targetType/targetId（source/asset/episode/claim/intent/hypothesis/work）、`purge` | 遗忘结果、级联受影响的 claim/hypothesis/Work/episode、取消的 Job、说明 | 删除 Source/Asset 时移除派生 Evidence/索引、取消未处理 Job、重算 Claim 并停用依赖理解；`purge=false` 保留拒绝记录，`purge=true` 清除目标记录；已导出独立文件无法远程收回，明确提示 |
+| `compose` | tripId、audience、format（zine/guide）、episodeIds 可空、locks、可选 export | 可编辑 Work 草稿、被排除项、导出状态 | 非 private 只取 visited+share 且绝不包含 privateNote；无确认到访 `NO_CONFIRMED_CONTENT`；版面是第 1 周占位，正式 Zine/攻略版式由 C 适配；`export=true` 返回 `not_connected` 而非假报成功 |
+
+补充：`reconstruct` 的 `intents` 是可选增量字段，用于把用户原句/愿望落为 `Intent`（要求来源或证据）；`applyAsync` 为内部异步接缝，不列为公开第九命令之外的业务命令。
+
+### 异步结果
+
+`capture` 创建的 `Job.baseRevision` 记录任务开始时的版本。`AgentService.apply_async_result({operationId, baseRevision, jobId, proposals, intents?})`：
+
+1. `baseRevision` 必须等于当前版本，否则按普通冲突失败；
+2. 若 Job 自身的 `baseRevision` 已落后于当前版本，结果被丢弃（`accepted=false, reason="stale"`），Job 标记 `discarded`，不修改任何记忆对象；
+3. 仅当版本仍一致才校验并写入，写成功后 Job 标记 `done`。
+
+这条规则保证“旧模型迟到结果不能覆盖用户新纠正”。
+
+## 4. 样例与测试
+
+- 合成命令样例：[test-fixtures/agent-week1.json](../test-fixtures/agent-week1.json)（capture → reconstruct → correct → learn → compose）。
+- 原有样例：[test-fixtures/trip.json](../test-fixtures/trip.json) 未改。
+- 运行：仓库根 `python -m unittest discover -s tests -v`。
+- 实现：`memory/models.py`（对象定义）、`memory/service.py`（假接口）、`memory/__init__.py`（兼容导出与既有 `visits`）。
+
+## 5. 明确未接入（第 1 周边界）
+
+- 真实 OCR、图像理解、语音转写、链接正文解析、模型推理（第 2 周）。
+- Android 收件箱/持久化/系统分享（成员 A）；B 只提供 capture/reconstruct 的内存契约。
+- 地点/玩法数据、真实路程、排队/预算重排与行程写入（成员 C）；`suggest`/`revisePlan` 的 route/budget 为 unknown，adopt 不写 Trip。
+- Zine/攻略正式排版、渲染与导出（成员 C）；`compose` 仅占位页。
+- 22 项验收样例的接口结果：产品文档引用的 `docs/途拾记-v6-验收样例.json` 未在工作区出现，无法核对未定义的 22 项；待样例提供后补齐。

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>途拾记 · 路线地图</title>
+<link rel="stylesheet" href="/map.css">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<header><b><svg viewBox="0 0 40 40" width="34" height="34"><rect width="40" height="40" rx="13" fill="#116652"/><path fill="none" stroke="#fff6dc" stroke-width="3" stroke-linecap="round" d="M10 30C12 21 32 25 29 18S12 22 12 12"/><circle cx="13" cy="10" r="4" fill="#ffbd75"/></svg>途拾记</b><strong>行程地图</strong><button id="plan">＋ 新建行程</button></header>
+<main>
+  <section id="map" aria-label="路线地图" tabindex="0">
+    <div id="base"></div><svg id="paths"></svg><div id="pins"></div>
+    <button id="plan-float">＋ 新建行程</button>
+    <div id="mode"></div><button id="layers" aria-label="切换地图样式">◇　街区图</button>
+    <div id="tools"><button id="fit" aria-label="查看全程" title="查看全程">◎</button><button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button></div>
+    <div id="credit"></div>
+  </section>
+  <aside>
+    <button id="sheet" aria-label="展开或收起行程" aria-expanded="false"></button>
+    <div class="eyebrow">BEIJING　 /　 北京</div>
+    <div class="title"><h1 id="title"></h1><button id="undo">↶ 撤销</button></div>
+    <p id="summary"></p>
+    <div id="status" role="status"></div>
+    <div id="list"></div>
+    <button id="add">＋ 在图上加一站</button>
+    <form id="edit" hidden><input id="request" aria-label="修改行程" placeholder="如：博物馆停留60分钟" required maxlength="120"><button>修改</button></form>
+  </aside>
+</main>
+<dialog id="pinDialog"><form id="pinForm">
+  <h2>添加地点</h2>
+  <label>地点名称<input id="pinName" maxlength="28" required placeholder="给这站取个名字"></label>
+  <p>插入终点之前，仅保留在当前页面。虚线只表示站序。</p>
+  <div class="pair"><button type="button" id="cancelPin">取消</button><button>添加到行程</button></div>
+</form></dialog>
+<dialog id="dialog">
+  <form id="query">
+    <div class="title"><h2>北京 · 明日行程</h2><button id="close" type="button" aria-label="关闭">×</button></div>
+    <label>起点<input name="origin" required value="国家大剧院"></label>
+    <label>终点<input name="destination" required value="北京南站"></label>
+    <div class="pair"><label>出发<input name="start" type="time" required value="14:00"></label><label>最晚到达<input name="deadline" type="time" required value="17:00"></label></div>
+    <div class="pair"><label>想去<select name="first"></select></label><label>还想去<select name="second"></select></label></div>
+    <p>用高德查询公开地点和路程。请勿输入家庭住址等私人信息。需服务端配置高德 Web 服务密钥。</p>
+    <button id="generate">生成路线</button>
+  </form>
+</dialog>
+<script src="/art.js"></script>
+<script src="/map.js"></script>
+</html>

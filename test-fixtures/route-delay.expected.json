@@ -1,0 +1,346 @@
+{
+  "initial": {
+    "tripId": "synthetic-delay",
+    "baseRevision": 0,
+    "source": "fixture",
+    "order": [
+      "B",
+      "C",
+      "station"
+    ],
+    "legs": [
+      {
+        "from": "B",
+        "to": "C",
+        "mode": "walk",
+        "source": "fixture",
+        "departure": "2026-12-19T16:00:00+08:00",
+        "status": "known",
+        "minutes": 15,
+        "meters": 900,
+        "feeFen": 0,
+        "queriedAt": "2026-12-19T16:00:00+08:00"
+      },
+      {
+        "from": "C",
+        "to": "station",
+        "mode": "walk",
+        "source": "fixture",
+        "departure": "2026-12-19T16:45:00+08:00",
+        "status": "known",
+        "minutes": 25,
+        "meters": 1500,
+        "feeFen": 0,
+        "queriedAt": "2026-12-19T16:00:00+08:00"
+      }
+    ],
+    "timeline": [
+      {
+        "stopId": "C",
+        "arrival": "2026-12-19T16:15:00+08:00",
+        "queue": 0,
+        "wait": 0,
+        "begin": "2026-12-19T16:15:00+08:00",
+        "stay": 30,
+        "departure": "2026-12-19T16:45:00+08:00"
+      },
+      {
+        "stopId": "station",
+        "arrival": "2026-12-19T17:10:00+08:00",
+        "queue": 0,
+        "wait": 0,
+        "begin": "2026-12-19T17:10:00+08:00",
+        "stay": 0,
+        "departure": "2026-12-19T17:10:00+08:00"
+      }
+    ],
+    "buffered": "2026-12-19T17:20:00+08:00",
+    "slack": 10,
+    "minSlack": 10,
+    "knownFen": 0,
+    "budgetFen": null,
+    "unknowns": [
+      {
+        "stopId": "C",
+        "reason": "opening"
+      },
+      {
+        "reason": "fees",
+        "items": [
+          {
+            "stopId": "C"
+          }
+        ]
+      }
+    ],
+    "conflicts": [],
+    "status": "unknown"
+  },
+  "proposal": {
+    "before": {
+      "tripId": "synthetic-delay",
+      "baseRevision": 1,
+      "source": "fixture",
+      "order": [
+        "B",
+        "C",
+        "station"
+      ],
+      "legs": [
+        {
+          "from": "B",
+          "to": "C",
+          "mode": "walk",
+          "source": "fixture",
+          "departure": "2026-12-19T16:00:00+08:00",
+          "status": "known",
+          "minutes": 15,
+          "meters": 900,
+          "feeFen": 0,
+          "queriedAt": "2026-12-19T16:00:00+08:00"
+        },
+        {
+          "from": "C",
+          "to": "station",
+          "mode": "walk",
+          "source": "fixture",
+          "departure": "2026-12-19T17:25:00+08:00",
+          "status": "known",
+          "minutes": 25,
+          "meters": 1500,
+          "feeFen": 0,
+          "queriedAt": "2026-12-19T16:00:00+08:00"
+        }
+      ],
+      "timeline": [
+        {
+          "stopId": "C",
+          "arrival": "2026-12-19T16:15:00+08:00",
+          "queue": 40,
+          "wait": 0,
+          "begin": "2026-12-19T16:55:00+08:00",
+          "stay": 30,
+          "departure": "2026-12-19T17:25:00+08:00"
+        },
+        {
+          "stopId": "station",
+          "arrival": "2026-12-19T17:50:00+08:00",
+          "queue": 0,
+          "wait": 0,
+          "begin": "2026-12-19T17:50:00+08:00",
+          "stay": 0,
+          "departure": "2026-12-19T17:50:00+08:00"
+        }
+      ],
+      "buffered": "2026-12-19T18:00:00+08:00",
+      "slack": -30,
+      "minSlack": -30,
+      "knownFen": 0,
+      "budgetFen": null,
+      "unknowns": [
+        {
+          "stopId": "C",
+          "reason": "opening"
+        },
+        {
+          "reason": "fees",
+          "items": [
+            {
+              "stopId": "C"
+            }
+          ]
+        }
+      ],
+      "conflicts": [
+        {
+          "stopId": "station",
+          "reason": "deadline",
+          "slack": -30
+        }
+      ],
+      "status": "conflict"
+    },
+    "candidate": {
+      "skip": "C",
+      "affected": [
+        "C",
+        "station"
+      ],
+      "after": {
+        "tripId": "synthetic-delay",
+        "baseRevision": 1,
+        "source": "fixture",
+        "order": [
+          "B",
+          "station"
+        ],
+        "legs": [
+          {
+            "from": "B",
+            "to": "station",
+            "mode": "walk",
+            "source": "fixture",
+            "departure": "2026-12-19T16:00:00+08:00",
+            "status": "known",
+            "minutes": 35,
+            "meters": 2100,
+            "feeFen": 0,
+            "queriedAt": "2026-12-19T16:00:00+08:00"
+          }
+        ],
+        "timeline": [
+          {
+            "stopId": "station",
+            "arrival": "2026-12-19T16:35:00+08:00",
+            "queue": 0,
+            "wait": 0,
+            "begin": "2026-12-19T16:35:00+08:00",
+            "stay": 0,
+            "departure": "2026-12-19T16:35:00+08:00"
+          }
+        ],
+        "buffered": "2026-12-19T16:45:00+08:00",
+        "slack": 45,
+        "minSlack": 45,
+        "knownFen": 0,
+        "budgetFen": null,
+        "unknowns": [],
+        "conflicts": [],
+        "status": "within_constraints"
+      },
+      "reason": [
+        {
+          "stopId": "station",
+          "reason": "deadline",
+          "slack": -30
+        }
+      ]
+    },
+    "blocked": []
+  },
+  "adopted": {
+    "tripId": "synthetic-delay",
+    "baseRevision": 2,
+    "source": "fixture",
+    "order": [
+      "B",
+      "station"
+    ],
+    "legs": [
+      {
+        "from": "B",
+        "to": "station",
+        "mode": "walk",
+        "source": "fixture",
+        "departure": "2026-12-19T16:00:00+08:00",
+        "status": "known",
+        "minutes": 35,
+        "meters": 2100,
+        "feeFen": 0,
+        "queriedAt": "2026-12-19T16:00:00+08:00"
+      }
+    ],
+    "timeline": [
+      {
+        "stopId": "station",
+        "arrival": "2026-12-19T16:35:00+08:00",
+        "queue": 0,
+        "wait": 0,
+        "begin": "2026-12-19T16:35:00+08:00",
+        "stay": 0,
+        "departure": "2026-12-19T16:35:00+08:00"
+      }
+    ],
+    "buffered": "2026-12-19T16:45:00+08:00",
+    "slack": 45,
+    "minSlack": 45,
+    "knownFen": 0,
+    "budgetFen": null,
+    "unknowns": [],
+    "conflicts": [],
+    "status": "within_constraints"
+  },
+  "restored": {
+    "tripId": "synthetic-delay",
+    "baseRevision": 3,
+    "source": "fixture",
+    "order": [
+      "B",
+      "C",
+      "station"
+    ],
+    "legs": [
+      {
+        "from": "B",
+        "to": "C",
+        "mode": "walk",
+        "source": "fixture",
+        "departure": "2026-12-19T16:00:00+08:00",
+        "status": "known",
+        "minutes": 15,
+        "meters": 900,
+        "feeFen": 0,
+        "queriedAt": "2026-12-19T16:00:00+08:00"
+      },
+      {
+        "from": "C",
+        "to": "station",
+        "mode": "walk",
+        "source": "fixture",
+        "departure": "2026-12-19T17:25:00+08:00",
+        "status": "known",
+        "minutes": 25,
+        "meters": 1500,
+        "feeFen": 0,
+        "queriedAt": "2026-12-19T16:00:00+08:00"
+      }
+    ],
+    "timeline": [
+      {
+        "stopId": "C",
+        "arrival": "2026-12-19T16:15:00+08:00",
+        "queue": 40,
+        "wait": 0,
+        "begin": "2026-12-19T16:55:00+08:00",
+        "stay": 30,
+        "departure": "2026-12-19T17:25:00+08:00"
+      },
+      {
+        "stopId": "station",
+        "arrival": "2026-12-19T17:50:00+08:00",
+        "queue": 0,
+        "wait": 0,
+        "begin": "2026-12-19T17:50:00+08:00",
+        "stay": 0,
+        "departure": "2026-12-19T17:50:00+08:00"
+      }
+    ],
+    "buffered": "2026-12-19T18:00:00+08:00",
+    "slack": -30,
+    "minSlack": -30,
+    "knownFen": 0,
+    "budgetFen": null,
+    "unknowns": [
+      {
+        "stopId": "C",
+        "reason": "opening"
+      },
+      {
+        "reason": "fees",
+        "items": [
+          {
+            "stopId": "C"
+          }
+        ]
+      }
+    ],
+    "conflicts": [
+      {
+        "stopId": "station",
+        "reason": "deadline",
+        "slack": -30
+      }
+    ],
+    "status": "conflict"
+  }
+}

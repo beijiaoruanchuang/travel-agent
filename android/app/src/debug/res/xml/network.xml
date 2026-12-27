@@ -1,0 +1,4 @@
+<network-security-config>
+    <!-- 电脑的局域网地址事先未知，调试包放开明文。下载的安装包另有哈希和签名校验。 -->
+    <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

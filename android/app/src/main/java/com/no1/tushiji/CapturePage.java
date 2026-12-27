@@ -1,8 +1,10 @@
 package com.no1.tushiji;
 
-import android.app.AlertDialog;
+import android.content.ClipboardManager;
 import android.content.Context;
-import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -13,114 +15,123 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 
-/** 拾取：选图、粘贴文字或链接，查看和删除收件箱。 */
+/** 拾取面板：输入框、语音、相册、拍物件、粘链接，下面是收件箱。 */
 final class CapturePage {
     private CapturePage() {}
 
     static View build(MainActivity a) {
         Context c = a;
         LinearLayout page = Ui.column(c);
-        page.addView(Ui.label(c, "CAPTURE"));
-        page.addView(Ui.title(c, "随手收下"), Ui.wrapWidth(c, 4, 4));
-        page.addView(Ui.note(c, "也可以从相册或其他应用，用系统分享把图片、文字、链接发到途拾记。"));
 
-        LinearLayout actions = Ui.row(c);
-        actions.addView(Ui.primary(c, "选择照片", a::pickPhotos), weight());
-        actions.addView(Ui.secondary(c, "粘贴文字或链接", () -> pasteDialog(a)), weight());
-        page.addView(actions, Ui.wrapWidth(c, 18, 0));
+        EditText input = Ui.input(c, "想找个地方听雨……", 3);
+        input.setText(a.captureDraft);
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                a.captureDraft = s.toString();
+            }
+        });
+        page.addView(input, Ui.wrapWidth(c, 0, 0));
+
+        LinearLayout tiles = Ui.row(c);
+        tiles.addView(tile(c, "语音转写", Ui.CLAY, a::speak), Ui.weight(c, 8));
+        tiles.addView(tile(c, "相册", Ui.BLUE, a::pickPhotos), Ui.weight(c, 8));
+        tiles.addView(tile(c, "拍物件", Ui.MOSS, a::takePhoto), Ui.weight(c, 8));
+        tiles.addView(tile(c, "粘链接", Ui.PLUM, () -> paste(a, input)), Ui.weight(c, 0));
+        page.addView(tiles, Ui.wrapWidth(c, 14, 0));
+
+        if (a.fromBridge && a.trip != null) {
+            page.addView(Ui.chip(c, a.captureLinksTrip ? "关联当前旅程 · 点此移除" : "未关联旅程 · 点此关联",
+                Ui.OCHRE, false, () -> {
+                    a.captureLinksTrip = !a.captureLinksTrip;
+                    a.refresh();
+                }), Ui.wrapWidth(c, 14, 0));
+        }
+        page.addView(Ui.primary(c, "收好", () -> {
+            if (a.captureDraft.trim().isEmpty()) a.toast("先写一句，或选一张照片");
+            else a.saveText(a.captureDraft);
+        }), Ui.wrapWidth(c, 14, 0));
 
         if (Importer.busy) {
             page.addView(Ui.note(c, "正在导入，请稍候……"), Ui.wrapWidth(c, 12, 0));
         } else if (Importer.last != null) {
-            TextView t = Ui.text(c, "上次导入：" + Importer.last.summary(), 13,
-                Importer.last.failed > 0 ? Ui.ACCENT : Ui.MUTED, false);
-            page.addView(t, Ui.wrapWidth(c, 12, 0));
+            page.addView(Ui.text(c, "上次导入：" + Importer.last.summary(), 13,
+                Importer.last.failed > 0 ? Ui.CLAY : Ui.MUTED, false), Ui.wrapWidth(c, 12, 0));
         }
 
         List<InboxStore.Item> items = a.store.items();
-        page.addView(Ui.heading(c, "收件箱（" + items.size() + "）"), Ui.wrapWidth(c, 24, 6));
-        if (items.isEmpty()) {
-            LinearLayout empty = Ui.card(c);
-            empty.addView(Ui.note(c, "还没有素材。选几张照片，或粘贴一段想去的地方。"));
-            page.addView(empty);
-        }
-        for (InboxStore.Item item : items) {
-            page.addView(itemRow(a, item), Ui.wrapWidth(c, 0, 8));
-        }
+        page.addView(Ui.heading(c, "收件箱（" + items.size() + "）"), Ui.wrapWidth(c, 22, 8));
+        if (items.isEmpty()) page.addView(Ui.note(c, "还没有素材。"));
+        for (InboxStore.Item item : items) page.addView(itemRow(a, item), Ui.wrapWidth(c, 0, 8));
         return page;
     }
 
-    private static LinearLayout.LayoutParams weight() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        p.rightMargin = 8;
-        return p;
+    private static View tile(Context c, String label, int color, Runnable action) {
+        TextView t = Ui.text(c, label, 14, Ui.ON, true);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(Ui.dp(c, 64));
+        t.setBackground(Ui.rough(c, color, Ui.INK, 3));
+        Ui.pressable(t);
+        t.setOnClickListener(v -> action.run());
+        return t;
+    }
+
+    private static void paste(MainActivity a, EditText input) {
+        ClipboardManager clips = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+        CharSequence text = clips.hasPrimaryClip() && clips.getPrimaryClip().getItemCount() > 0
+            ? clips.getPrimaryClip().getItemAt(0).coerceToText(a) : null;
+        if (text == null || text.length() == 0) {
+            a.toast("剪贴板里没有内容，先复制链接");
+            return;
+        }
+        input.append(text);
     }
 
     private static View itemRow(MainActivity a, InboxStore.Item item) {
         Context c = a;
         LinearLayout row = Ui.card(c);
-        LinearLayout top = Ui.row(c);
-        row.addView(top);
-
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         TextView info = Ui.text(c, "", 14, Ui.INK, false);
+        String added = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+            .format(new Date(item.addedAt));
         if (item.isImage()) {
-            int size = Ui.dp(c, 72);
             ImageView iv = new ImageView(c);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(Ui.fill(c, Ui.LINE, 8));
             iv.setContentDescription("照片缩略图");
-            top.addView(iv, Ui.lp(size, size));
-            Thumbs.load(c, item, iv, size * 2, () -> {
-                info.append("\n素材无法读取，可能授权已失效或文件已删除");
-            });
-            info.setText(imageSummary(item));
+            LinearLayout.LayoutParams p = Ui.lp(Ui.dp(c, 64), Ui.dp(c, 64));
+            p.rightMargin = Ui.dp(c, 12);
+            row.addView(iv, p);
+            Thumbs.load(c, item, iv, Ui.dp(c, 128), () -> info.append("\n素材无法读取，可能授权已失效"));
+            info.setText(imageSummary(item) + "\n加入于 " + added);
         } else {
-            info.setText(("link".equals(item.kind) ? "链接\n" : "文字\n") + item.body);
+            info.setText(("link".equals(item.kind) ? "链接 · " : "文字 · ") + added + "\n" + item.body);
             info.setMaxLines(4);
             info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        ip.leftMargin = item.isImage() ? Ui.dp(c, 12) : 0;
-        top.addView(info, ip);
-
-        LinearLayout bottom = Ui.row(c);
-        TextView added = Ui.note(c, "加入于 " + DateFormat.getDateTimeInstance(
-            DateFormat.SHORT, DateFormat.SHORT).format(new Date(item.addedAt)));
-        bottom.addView(added, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        bottom.addView(Ui.small(c, "删除", false, () -> confirmDelete(a, item)));
-        row.addView(bottom, Ui.wrapWidth(c, 6, 0));
+        row.addView(info, Ui.weight(c, 8));
+        row.addView(Ui.chip(c, "删除", Ui.CLAY, false, () -> confirmDelete(a, item)));
         return row;
     }
 
     static String imageSummary(InboxStore.Item item) {
         String time = item.takenAt == null ? "拍摄时间未知" : "拍摄于 " + item.takenAt;
-        String geo = item.hasGeo ? "含定位（坐标未保存）" : "无定位信息";
-        return "照片\n" + time + "\n" + geo;
+        return time + "\n" + (item.hasGeo ? "含定位（坐标未保存）" : "无定位信息");
     }
 
     private static void confirmDelete(MainActivity a, InboxStore.Item item) {
-        new AlertDialog.Builder(a)
-            .setMessage(item.isImage() && item.uri == null
-                ? "删除这件素材？应用内的副本会一并删除，不影响相册原图。"
-                : "从收件箱移除这件素材？不影响原文件。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("删除", (d, w) -> {
+        a.openSheet("移除这件素材？", () -> {
+            LinearLayout box = Ui.column(a);
+            box.addView(Ui.note(a, item.isImage() && item.uri == null
+                ? "应用内的副本会一并删除，不影响相册原图。" : "只从收件箱移除，不影响原文件。"));
+            box.addView(Ui.primary(a, "删除", () -> {
                 a.importer.delete(item.id);
                 a.refresh();
-            })
-            .show();
-    }
-
-    private static void pasteDialog(MainActivity a) {
-        EditText input = new EditText(a);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setMinLines(3);
-        input.setHint("想去的地方、攻略片段或链接");
-        new AlertDialog.Builder(a)
-            .setTitle("粘贴文字或链接")
-            .setView(input)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("保存", (d, w) -> a.saveText(input.getText().toString()))
-            .show();
+                a.openCapture();
+            }), Ui.wrapWidth(a, 16, 0));
+            box.addView(Ui.secondary(a, "取消", a::openCapture), Ui.wrapWidth(a, 10, 0));
+            return box;
+        }, false);
     }
 }

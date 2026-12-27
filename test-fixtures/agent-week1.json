@@ -1,0 +1,117 @@
+{
+  "description": "合成命令样例（仅测试，不含真实素材）：B 第 1 周假接口的 capture → reconstruct → correct → learn → compose 连续结果。",
+  "owner": "u-demo",
+  "commands": [
+    {
+      "command": "capture",
+      "payload": {
+        "operationId": "op-fixture-1",
+        "baseRevision": 0,
+        "owner": "u-demo",
+        "tripId": "demo",
+        "sourceType": "link",
+        "rawText": "旧书店 B 窗边好看",
+        "url": "https://example.invalid/note?utm_source=demo",
+        "receivedAt": "2026-12-20T10:00:00+08:00",
+        "assets": [
+          {
+            "kind": "image",
+            "uri": "cache://synthetic-shot1",
+            "hash": "fixture-h1",
+            "observedAt": "2026-12-20T09:50:00+08:00",
+            "timeRole": "captured",
+            "timezone": "Asia/Shanghai",
+            "locationPrecision": "none",
+            "sizeBytes": 100
+          }
+        ]
+      }
+    },
+    {
+      "command": "reconstruct",
+      "payload": {
+        "operationId": "op-fixture-2",
+        "baseRevision": 1,
+        "owner": "u-demo",
+        "tripId": "demo",
+        "sourceIds": ["source-1"],
+        "proposals": [
+          {
+            "place": "湖边书屋",
+            "assetId": "asset-1",
+            "statusHint": "visited",
+            "claims": [
+              {
+                "field": "place",
+                "value": "湖边书屋",
+                "evidence": [
+                  {
+                    "kind": "quote",
+                    "sourceId": "source-1",
+                    "snippet": "旧书店 B 窗边好看"
+                  }
+                ]
+              },
+              {
+                "field": "activity",
+                "value": "看书",
+                "evidence": [
+                  {
+                    "kind": "image",
+                    "sourceId": "source-1",
+                    "assetId": "asset-1"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "command": "correct",
+      "payload": {
+        "operationId": "op-fixture-3",
+        "baseRevision": 2,
+        "owner": "u-demo",
+        "targetType": "episode",
+        "targetId": "episode-1",
+        "changes": {
+          "status": "visited",
+          "share": true,
+          "tip": "傍晚窗边光线很好",
+          "privateNote": "陪朋友去"
+        }
+      }
+    },
+    {
+      "command": "learn",
+      "payload": {
+        "operationId": "op-fixture-4",
+        "baseRevision": 3,
+        "owner": "u-demo",
+        "statement": "拍照时优先找有窗边光的地方",
+        "sourceIds": ["source-1"],
+        "basisClaimIds": ["claim-1"],
+        "evidenceIds": ["evidence-1"],
+        "explicit": true,
+        "confirmed": true,
+        "useScope": "photo_suggestion",
+        "companionScope": "any",
+        "scope": "this_trip"
+      }
+    },
+    {
+      "command": "compose",
+      "payload": {
+        "operationId": "op-fixture-5",
+        "baseRevision": 4,
+        "owner": "u-demo",
+        "tripId": "demo",
+        "audience": "friends",
+        "format": "zine",
+        "export": true
+      }
+    }
+  ]
+}
