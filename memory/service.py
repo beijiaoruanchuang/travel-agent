@@ -1,10 +1,12 @@
-"""B · Week 1 fake Agent API.
+"""B · In-memory Agent API with deterministic offline post-processing.
 
 An in-memory, dependency-free implementation of the nine internal commands
 ``capture / reconstruct / suggest / revisePlan / correct / undo / learn /
 forget / compose`` plus the async version check.  It is deliberately *fake*:
 
-* no OCR, speech, image or language model is called;
+* no OCR engine, speech, image or language model is called; ``reconstruct``
+  can however post-process supplied OCR chunks and build a rule-based local
+  draft (see ``memory.ocr`` / ``memory.extract``);
 * nothing is persisted (member A owns the inbox / SQLite storage);
 * routes, budgets and plan adoption are not calculated (member C owns them);
 * a composed Work is only a placeholder draft, export is reported as not
@@ -27,6 +29,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
+from .extract import extract_draft
 from .models import (
     ASSET_KINDS,
     CLAIM_FIELDS,
@@ -90,6 +93,7 @@ _CORRECTABLE_FIELDS = {
         "intentIds",
         "assetId",
         "tripId",
+        "placeCandidates",
     },
     "claim": {"value", "status", "field"},
     "intent": {
@@ -315,6 +319,8 @@ class AgentService:
                 item["endAt"] = episode["endAt"]
             if episode.get("timezone") is not None:
                 item["timezone"] = episode["timezone"]
+            if episode.get("placeCandidates"):
+                item["placeCandidates"] = list(episode["placeCandidates"])
             if episode["assetId"] is not None:
                 episode_assets.add(episode["assetId"])
             episodes.append(item)
@@ -840,16 +846,140 @@ class AgentService:
         if not isinstance(source_ids, list) or not source_ids:
             raise AgentError("INVALID_REQUEST", "sourceIds must be a non-empty list")
         proposals = payload.get("proposals")
-        if not isinstance(proposals, list):
-            raise AgentError("INVALID_REQUEST", "proposals must be a list")
-        return self._apply_reconstruct(
+        ocr_chunks = payload.get("ocrChunks")
+        draft = None
+        if proposals is None:
+            draft = self._local_draft(
+                owner=owner,
+                source_ids=source_ids,
+                trip_id=payload.get("tripId"),
+                requested_asset_ids=payload.get("assetIds"),
+                ocr_chunks=ocr_chunks,
+                place_hints=payload.get("placeHints"),
+            )
+            proposals = draft["proposals"]
+            intents = payload.get("intents", draft["intents"])
+        else:
+            if not isinstance(proposals, list):
+                raise AgentError("INVALID_REQUEST", "proposals must be a list")
+            intents = payload.get("intents")
+        outcome = self._apply_reconstruct(
             owner=owner,
             source_ids=source_ids,
             proposals=proposals,
             trip_id=payload.get("tripId"),
             requested_asset_ids=payload.get("assetIds"),
-            intents=payload.get("intents"),
+            intents=intents,
         )
+        if draft is not None:
+            outcome["data"]["ocr"] = copy.deepcopy(draft["ocr"])
+            outcome["data"]["excluded"] = copy.deepcopy(draft["excluded"])
+            outcome["data"]["cityHints"] = copy.deepcopy(draft["cityHints"])
+            outcome["data"]["bookmarkOnly"] = draft["bookmarkOnly"]
+            outcome["unknowns"] = copy.deepcopy(draft["unknowns"]) + outcome["unknowns"]
+        elif ocr_chunks is not None:
+            # Explicit proposals may still supply raw OCR for the response and
+            # locator layer; results are not applied twice.
+            from .ocr import postprocess_ocr
+
+            try:
+                outcome["data"]["ocr"] = postprocess_ocr(ocr_chunks)
+            except ValueError as exc:
+                raise AgentError("INVALID_OCR", str(exc)) from exc
+        return outcome
+
+    def _local_draft(
+        self,
+        *,
+        owner: str,
+        source_ids: list[Any],
+        trip_id: Any,
+        requested_asset_ids: Any,
+        ocr_chunks: Any,
+        place_hints: Any,
+    ) -> dict[str, Any]:
+        """Load selected sources and run the deterministic offline extractor."""
+        sources: list[dict[str, Any]] = []
+        for source_id in source_ids:
+            if not isinstance(source_id, str) or not source_id:
+                raise AgentError("INVALID_REQUEST", "sourceIds must be strings")
+            source = self._objects["sources"].get(source_id)
+            if source is None or source.get("owner") != owner:
+                raise AgentError(
+                    "SOURCE_NOT_IN_INPUT",
+                    f"source does not belong to this input: {source_id}",
+                    {"sourceId": source_id},
+                )
+            if source.get("status") in ("deleted", "missing", "unreadable"):
+                raise AgentError(
+                    "SOURCE_UNAVAILABLE", f"source is not readable: {source_id}",
+                    {"sourceId": source_id},
+                )
+            if trip_id is not None and source.get("tripId") not in (None, trip_id):
+                raise AgentError("SOURCE_TRIP_MISMATCH", "a source belongs to another trip")
+            sources.append(source)
+        assets: dict[str, dict[str, Any]] = {}
+        for source in sources:
+            for asset_id in source.get("assetIds", []):
+                asset = self._objects["assets"].get(asset_id)
+                if (
+                    asset is not None
+                    and asset.get("owner") == owner
+                    and asset.get("status") == "available"
+                ):
+                    assets[asset_id] = asset
+        if requested_asset_ids is not None:
+            if not isinstance(requested_asset_ids, list):
+                raise AgentError("INVALID_REQUEST", "assetIds must be a list")
+            requested = set(requested_asset_ids)
+            for asset_id in requested:
+                if asset_id not in assets:
+                    raise AgentError(
+                        "ASSET_NOT_IN_INPUT",
+                        f"asset is not part of this input: {asset_id}",
+                        {"assetId": asset_id},
+                    )
+            assets = {aid: asset for aid, asset in assets.items() if aid in requested}
+        chunks = copy.deepcopy(ocr_chunks) if isinstance(ocr_chunks, list) else ocr_chunks
+        if isinstance(chunks, list):
+            source_set = {s.get("sourceId") for s in sources}
+            for chunk in chunks:
+                if not isinstance(chunk, Mapping):
+                    continue
+                if chunk.get("sourceId") is None and len(sources) == 1:
+                    chunk["sourceId"] = sources[0].get("sourceId")
+                chunk_source = chunk.get("sourceId")
+                if chunk_source is not None and chunk_source not in source_set:
+                    raise AgentError(
+                        "SOURCE_NOT_IN_INPUT",
+                        f"OCR chunk source is not part of this input: {chunk_source}",
+                    )
+                chunk_asset = chunk.get("assetId")
+                if chunk_asset is not None and chunk_asset not in assets:
+                    raise AgentError(
+                        "ASSET_NOT_IN_INPUT",
+                        f"OCR chunk asset is not part of this input: {chunk_asset}",
+                    )
+                if chunk.get("assetId") is None and isinstance(chunk_source, str):
+                    source = next(
+                        (s for s in sources if s.get("sourceId") == chunk_source), None
+                    )
+                    if source is not None:
+                        image_assets = [
+                            aid for aid in source.get("assetIds", [])
+                            if assets.get(aid, {}).get("kind") == "image"
+                        ]
+                        if len(image_assets) == 1:
+                            chunk["assetId"] = image_assets[0]
+        try:
+            return extract_draft(
+                sources,
+                assets,
+                ocr_chunks=chunks,
+                place_hints=place_hints,
+            )
+        except ValueError as exc:
+            raise AgentError("INVALID_OCR", str(exc)) from exc
 
     def _apply_async(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         self._require_base(payload)
@@ -893,16 +1023,38 @@ class AgentService:
                 "nextActions": [],
             }
         proposals = payload.get("proposals")
-        if not isinstance(proposals, list):
-            raise AgentError("INVALID_REQUEST", "proposals must be a list")
+        draft = None
+        job_trip = payload.get("tripId", job.get("tripId"))
+        job_sources = list(job.get("sourceIds", []))
+        if proposals is None:
+            draft = self._local_draft(
+                owner=owner,
+                source_ids=job_sources,
+                trip_id=job_trip,
+                requested_asset_ids=None,
+                ocr_chunks=payload.get("ocrChunks"),
+                place_hints=payload.get("placeHints"),
+            )
+            proposals = draft["proposals"]
+            intents = payload.get("intents", draft["intents"])
+        else:
+            if not isinstance(proposals, list):
+                raise AgentError("INVALID_REQUEST", "proposals must be a list")
+            intents = payload.get("intents")
         outcome = self._apply_reconstruct(
             owner=owner,
-            source_ids=list(job.get("sourceIds", [])),
+            source_ids=job_sources,
             proposals=proposals,
-            trip_id=payload.get("tripId", job.get("tripId")),
+            trip_id=job_trip,
             requested_asset_ids=None,
-            intents=payload.get("intents"),
+            intents=intents,
         )
+        if draft is not None:
+            outcome["data"]["ocr"] = copy.deepcopy(draft["ocr"])
+            outcome["data"]["excluded"] = copy.deepcopy(draft["excluded"])
+            outcome["data"]["cityHints"] = copy.deepcopy(draft["cityHints"])
+            outcome["data"]["bookmarkOnly"] = draft["bookmarkOnly"]
+            outcome["unknowns"] = copy.deepcopy(draft["unknowns"]) + outcome["unknowns"]
         job["status"] = "done"
         job["attempts"] = job.get("attempts", 0) + 1
         job["error"] = None
@@ -987,9 +1139,10 @@ class AgentService:
                 aid: asset for aid, asset in available_assets.items() if aid in requested_set
             }
 
-        # Assets already used by a primary episode in the same trip are
-        # treated as duplicate photos, not new experiences.
-        used_assets: dict[str, str] = {}
+        # A repeated photo with the same place is a duplicate experience.  A
+        # screenshot that mentions several different places is *not* a
+        # duplicate: the same asset may support more than one candidate.
+        used_assets: dict[tuple[str | None, str], str] = {}
         for episode in self._objects["episodes"].values():
             if episode.get("owner") != owner:
                 continue
@@ -999,7 +1152,9 @@ class AgentService:
                 continue
             if trip_id is None and episode.get("tripId") is not None:
                 continue
-            used_assets.setdefault(episode["assetId"], episode["episodeId"])
+            used_assets.setdefault(
+                (episode["assetId"], episode.get("place", "")), episode["episodeId"]
+            )
 
         planned_episodes: list[dict[str, Any]] = []
         planned_claims: list[dict[str, Any]] = []
@@ -1057,15 +1212,29 @@ class AgentService:
                     "INVALID_PROPOSAL", f"unsupported statusHint: {status_hint}",
                     {"proposalIndex": proposal_index}
                 )
-            primary_asset = proposal.get("assetId")
-            if primary_asset is None:
+            if "assetId" in proposal:
+                # An explicit null keeps a text-only experience without
+                # inventing a primary media asset.
+                primary_asset = proposal.get("assetId")
+            else:
                 primary_asset = choose_primary_asset()
-            if primary_asset is None or primary_asset not in available_assets:
+            if primary_asset is not None and primary_asset not in available_assets:
                 raise AgentError(
                     "ASSET_NOT_IN_INPUT",
-                    "episode must reference a primary asset from this input",
+                    f"asset is not part of this input: {primary_asset}",
                     {"proposalIndex": proposal_index, "assetId": primary_asset},
                 )
+            place_candidates = proposal.get("placeCandidates")
+            if place_candidates is not None:
+                if not isinstance(place_candidates, list) or not all(
+                    isinstance(item, str) and item.strip() for item in place_candidates
+                ):
+                    raise AgentError(
+                        "INVALID_PROPOSAL",
+                        "placeCandidates must be a list of non-empty strings",
+                        {"proposalIndex": proposal_index},
+                    )
+                place_candidates = list(dict.fromkeys(item.strip() for item in place_candidates))
             claims = proposal.get("claims") or []
             if not isinstance(claims, list):
                 raise AgentError("INVALID_PROPOSAL", "claims must be a list",
@@ -1083,13 +1252,15 @@ class AgentService:
                     {"proposalIndex": proposal_index},
                 )
             # Keep different original words even when the same photo is shared
-            # twice: collapse only identical primary-asset proposals.
-            if primary_asset in used_assets:
+            # twice: collapse only identical (asset, place) proposals.
+            duplicate_key = (primary_asset, place) if primary_asset is not None else None
+            if duplicate_key is not None and duplicate_key in used_assets:
                 duplicates.append(
                     {
                         "proposalIndex": proposal_index,
                         "assetId": primary_asset,
-                        "duplicateOf": used_assets[primary_asset],
+                        "place": place,
+                        "duplicateOf": used_assets[duplicate_key],
                     }
                 )
                 continue
@@ -1353,8 +1524,11 @@ class AgentService:
                 "duplicateGroup": None,
                 "revision": 0,
             }
+            if place_candidates:
+                episode_record["placeCandidates"] = place_candidates
             planned_episodes.append(episode_record)
-            used_assets[primary_asset] = episode_id
+            if duplicate_key is not None:
+                used_assets[duplicate_key] = episode_id
 
         if intents is not None:
             if not isinstance(intents, list):
@@ -1499,6 +1673,15 @@ class AgentService:
                         "id": episode["episodeId"],
                         "field": "status",
                         "reason": "预约/计划不等于到访，保留为 planned",
+                    }
+                )
+            if len(episode.get("placeCandidates", [])) > 1:
+                unknowns.append(
+                    {
+                        "type": "episode",
+                        "id": episode["episodeId"],
+                        "field": "place",
+                        "reason": "同名地点/分店候选未定位，导航前需确认具体分支",
                     }
                 )
         for conflict in conflicts:
@@ -2097,6 +2280,18 @@ class AgentService:
                 self._validate_ref_list("intents", values["intentIds"], owner, "intentIds")
             if "assetId" in values and values["assetId"] is not None:
                 self._get("assets", values["assetId"], owner)
+            if "placeCandidates" in values:
+                candidates = values["placeCandidates"]
+                if not isinstance(candidates, list) or not all(
+                    isinstance(item, str) and item.strip() for item in candidates
+                ):
+                    raise AgentError(
+                        "INVALID_REQUEST",
+                        "placeCandidates must be a list of non-empty strings",
+                    )
+                values["placeCandidates"] = list(dict.fromkeys(
+                    item.strip() for item in candidates
+                ))
             if "tripId" in values and values["tripId"] is not None and not isinstance(
                 values["tripId"], str
             ):

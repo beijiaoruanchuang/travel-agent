@@ -1,0 +1,59 @@
+# 成员 B 后续交付说明（合并 main 后）
+
+分支：`rxr`。先合并了最新 `main`（含 A 的 Android 收件箱/行程界面与 C 的路线、地点体验、SQLite 行程存储；合并提交 `ec327d2`），随后继续完成 B 第 1 周之后可独立推进的任务。
+
+## 1. 本轮范围
+
+按 [协作开发说明](三人Agent协作开发说明.md)、[产品与开发方案 v6.0](产品与开发方案-v6.0.md) 与 [交互规格 v5.1](开发Agent交互规格-v5.1.md)，本轮聚焦 B 尚未完成的、**不依赖真实外部模型即可验证**的部分：
+
+- OCR 后处理：文本规范化、长图分块坐标还原、重叠行合并、阅读顺序与行组、原始片段/页码/框保留。
+- 本地离线经历草稿：从已保存分享文字与 OCR 块生成候选 Episode/Claim/Evidence/Intent。
+- 预约与实际到访区分：预约/计划词→`planned`，取消→`cancelled`，建议/攻略→`candidate` 且不产生 booking；永不自动写 `visited`。
+- 无 GPS、无文字：不猜店名，保留待处理素材并列入未确定项；截图/票据保存时间不作为出行时间，照片拍摄时间可作候选时间并以 metadata 回指。
+- 重复照片、同名地点：同一 `(assetId, place)` 折叠；同一截图多个不同地点不误折叠；同名分店保留 `placeCandidates` 未定位候选。
+- 纯文字经历：`assetId` 可为 `null`，仍可确认到访、进入公开投影（仅 place/tip）和快照。
+- 22 项独立验收：`memory/acceptance.py` 输出接口结果，覆盖上述要求与纠正/撤销/遗忘/异步版本/隐私投影。
+
+## 2. 交付物
+
+| 文件 | 内容 |
+|---|---|
+| [memory/ocr.py](../memory/ocr.py) | OCR 后处理：规范化、分块坐标还原、重叠行合并、行组 |
+| [memory/extract.py](../memory/extract.py) | 无模型本地草稿提取与来源回指 |
+| [memory/service.py](../memory/service.py) | `reconstruct` 支持 `ocrChunks`/`placeHints`/省略 proposals 的离线草稿；允许 `assetId=null`；重复键改为 `(assetId, place)`；`placeCandidates` 校验与用户纠正；异步入口同样支持 OCR 草稿 |
+| [memory/models.py](../memory/models.py) | Episode 增加可选 `placeCandidates`；其余对象定义保持兼容 |
+| [memory/acceptance.py](../memory/acceptance.py) | 22 项 B 独立验收与 CLI 输出 |
+| [contracts/agent-api-v1.md](../contracts/agent-api-v1.md)、[contracts/README.md](../contracts/README.md) | 增量协议、OCR 分块结构、命令与未接入边界 |
+| [memory/README.md](../memory/README.md) | 当前实现、与 A/C 的边界、仍未完成项 |
+| [tests/test_memory_ocr.py](../tests/test_memory_ocr.py)、[test_memory_extract.py](../tests/test_memory_extract.py)、[test_memory_draft.py](../tests/test_memory_draft.py)、[test_memory_acceptance.py](../tests/test_memory_acceptance.py) | OCR、提取、接口集成与 22 项验收回归 |
+
+## 3. 接口增量
+
+- `reconstruct` 输入新增可选 `ocrChunks`、`placeHints`；`proposals` 可省略，此时从本次 `sourceIds` 的文字/OCR 自动生成本地草稿。输出新增本地草稿元信息 `ocr`、`excluded`、`cityHints`、`bookmarkOnly`。
+- `ocrChunks` 每项包含 `sourceId`、可选 `assetId`、`page`、`offsetX/offsetY` 与 `blocks`；每个 block 提供 `rawText`/`text`、`box`、可选 `confidence`。
+- `Episode` 新增可选 `placeCandidates`（同名地点/分店未定位候选），`correct` 可修改；多于一个候选时进入 `unknowns`。
+- 纯文字 `Episode.assetId` 可为 `null`；既有 `visits`、`creative.guide`、`video.storyboard` 已支持（`video.storyboard` 跳过无图项）。
+- 重复照片折叠键从 `assetId` 改为 `(assetId, place)`：同一截图可支撑多个不同地点，同一照片同一地点仍折叠。
+- `apply_async_result` 同样接受 `ocrChunks`/`placeHints`，版本过期仍丢弃。
+
+## 4. 验证结果
+
+```powershell
+python -m unittest discover -s tests -p "test_memory*.py" -v
+python -m memory.acceptance
+```
+
+- B 相关：**67 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收及既有模型/接口回归）。
+- `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON。
+- 原有 [tests/test_flow.py](../tests/test_flow.py) 9 项通过。
+- C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过，证明 `AgentMemory` 读取的 `revision`/`get("hypotheses", ...)` 及取消/撤销语义仍兼容。
+- 完整测试套件合并后共 353 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
+
+## 5. 仍未完成与依赖
+
+1. **真实 OCR 引擎/图像理解/语音转写/链接正文抓取/模型推理**仍未接入；当前只做 OCR 结果后处理和规则草稿。`develop` 中 A 的桥接使用同一内存 B 服务，真实端侧 OCR/上传链路仍需 A/B 共同定义。
+2. **官方 22 项夹具** `docs/途拾记-v6-验收样例.json` 仍缺失；本轮 22 项为 B 自建独立合成验收，已在文档中明确区分，不冒充官方结果。
+3. **Android ↔ B 同一实例与重启恢复**：main 的 A 尚无桥接；`develop` 的 `routes/app_api.py` 使用内存 B 实例，重启回到样例，B 侧持久化未在本轮新增。
+4. **分店定位**：`placeCandidates` 只是未定位候选；具体分店地址/坐标/选择依赖 C 的地点数据与地图授权。
+5. **路线约束**：继续由 C 的 `RouteAgent`/`TripCommands` 适配；B 裸调 `suggest`/`revisePlan` 仍返回 route/budget `unknown`、不写 Trip，避免重复实现 C 的路线算法。
+6. **`feedback` 命令**：Feedback 对象定义保留，但尚无独立写入命令；待与 A/C 对齐作品/推荐的展示候选范围后补，避免把未展示素材当成拒绝。

@@ -1,6 +1,8 @@
-# Agent API v1（B · 第 1 周假接口）
+# Agent API v1（B · 假接口与离线后处理）
 
-状态：**内存假接口**，位于 `memory/service.py`。不接真实 OCR、图像/语音/语言模型、网络、Android 收件箱或持久化；不计算路线；作品只生成占位可编辑页，导出返回 `not_connected`。
+状态：**内存假接口 + 离线后处理**，位于 `memory/service.py`。不接真实 OCR 引擎、图像/语音/语言模型、网络、Android 收件箱或持久化；不计算路线；作品只生成占位可编辑页，导出返回 `not_connected`。
+
+后续补充：`memory/ocr.py` 负责 OCR 后处理（文本规范化、长图分块坐标还原与重叠行合并），`memory/extract.py` 负责无模型时的本地草稿提取（来源回指、预约/取消/建议区分、无 GPS、重复照片、同名分支候选、意图）。`reconstruct` 可直接接收 `ocrChunks` 或从已保存文字自动生成草稿；仍不调用任何外部模型。
 
 与本仓库既有 v1 `trip.json` 协议兼容：`AgentService.snapshot()` 可还原为既有 `version=1` 形状，供 `memory.visits`、`creative.guide`、`video.storyboard` 消费。新增对象和命令为增量协议，不改动已有字段语义。
 
@@ -11,7 +13,7 @@
 | Source | sourceId、owner、sourceType、receivedAt、timeRole、locationPrecision、status、assetIds、revision | `receivedAt` 与 `observedAt` 分开；`timeRole` 取 captured/imported/ordered/event/unknown；无定位允许 `location=null`，粗定位不得补写历史坐标；`scope` 默认 private；原始分享文字、规范化链接、摘要和来源失效状态保留 |
 | Asset | assetId、sourceId、owner、kind、uri/text、hash、status、timeRole、revision | 原件与导入副本可追踪；`kind` 取 image/audio/video/text；重复分享按 owner+kind+hash 折叠；`tripId` 可空 |
 | Intent | intentId、owner、statement、sourceIds、conditions、purpose、status、scope、revision | 原句与来源必填；状态 open/paused/completed/abandoned；与计划站分开；`tripId` 可空；`scope` 取 this_trip/global/once |
-| Episode | episodeId、owner、tripId、place、assetId、status、share、tip、privateNote、claimIds、sourceIds、revision | status 仅取 planned/candidate/visited/unknown/cancelled/skipped；**只有 visited 进入回忆/公开投影**；`share=true` 才允许公开 place、tip，且非 visited 不能 share=true；`privateNote` 永不进入非 private 作品 |
+| Episode | episodeId、owner、tripId、place、assetId、status、share、tip、privateNote、claimIds、sourceIds、placeCandidates、revision | status 仅取 planned/candidate/visited/unknown/cancelled/skipped；**只有 visited 进入回忆/公开投影**；`share=true` 才允许公开 place、tip，且非 visited 不能 share=true；`privateNote` 永不进入非 private 作品；纯文字经历可显式 `assetId=null`，保留在已确认经历中；`placeCandidates` 保存同名分店/同名地点的未定位候选 |
 | Claim | claimId、owner、episodeId、field、value、evidenceIds、sourceIds、status、revision | field 取 time/place/activity/amount/feeling/booking/companion/purpose；status 取 candidate/confirmed/denied/conflict；每条 claim 至少一条证据；证据类型必须能支持该 fact，如 order 只支持 booking/time/place/amount，image 不支持 feeling/amount |
 | Evidence | evidenceId、owner、sourceId/assetId、kind、locator、snippet、stance、confirmation、revision | 指向原句、OCR 区域、画面、音轨时间段或订单/支付；stance 取 supports/refutes；共同出现不必然互相证明；文本类需原句，OCR 需图片与框，图片/音频需 assetId |
 | Hypothesis | hypothesisId、owner、statement、useScope、companionScope、evidenceIds、basisClaimIds、alternatives、status、scope、confirmed、revision | 状态 candidate/enabled/disabled/denied；模型只可提出 candidate；只有 `explicit=true 且 confirmed=true` 才 enabled；依据 claim 被纠正/遗忘时自动停用 |
@@ -49,7 +51,7 @@
 | 命令 | 输入要点 | 输出要点 | 失败/降级 |
 |---|---|---|---|
 | `capture` | owner、tripId 可空、原始分享文字/URL、assets 列表（uri/hash/kind/时间/位置）、可选 sourceId 追加 | 收件 Source/Asset（含 invalid 逐项列表）、识别 Job；重复内容折叠不新建素材 | 空间不足 `STORAGE_FULL` 且不保存；失效素材逐项列出且 `saved=false`，不假报成功；只给链接仅保存书签与文本资产，不声称已读正文 |
-| `reconstruct` | 本次 sourceIds（必须属于本次输入）、可选 assetIds 限定、proposals、可选 intents | 候选 Episode/Claim/Evidence/Intent；未归组项、重复照片、冲突、未确定项 | 校验来源归属→时间→证据类型；整批失败不写入，可单独重试；状态由程序推导：预约订单→planned，取消→cancelled，visited 的模型建议最多降为 candidate/unknown；永不直接产生 visited；share 永远初始 false |
+| `reconstruct` | 本次 sourceIds（必须属于本次输入）、可选 assetIds 限定、proposals、可选 ocrChunks/placeHints、可选 intents；省略 proposals 时走本地离线草稿 | 候选 Episode/Claim/Evidence/Intent；未归组项、重复照片、冲突、未确定项；本地草稿另返回 `ocr`、`excluded`、`cityHints`、`bookmarkOnly` | 校验来源归属→时间→证据类型；OCR 先做文本规范化、分块坐标还原与重叠行合并；整批失败不写入，可单独重试；状态由程序推导：预约订单→planned，取消→cancelled，visited 的模型建议最多降为 candidate/unknown；永不直接产生 visited；share 永远初始 false；同一截图可支撑多个不同地点，但同一 (assetId, place) 的重复照片会折叠；`placeCandidates` 多于一个时保留为未确定项 |
 | `suggest` | 本次需求、愿望、候选地点/玩法（candidateId/place/sourceIds/intentIds）、锁定项 | 提案顺序、每站依据、route/budget=unknown、未确定项 | 无地图/路线服务时明确 unknown，不下“来得及”结论；候选无来源标记 unknown，不编造推荐理由；不写库 |
 | `revisePlan` | proposalId 或 proposal、changes（order/move/add/remove/lock/unlock/replace）、可选 adopt | 新提案与差异后顺序、锁定保持、未确定项 | 锁定站不可移动/删除/替换（`LOCKED_STOP`）；冲突保留原提案；`adopt=true` 时明确 `adopted=false`，行程写入由 A/C 的 Trip 存储完成（本服务不直接改路线） |
 | `correct` | targetType/targetId、changes、可选 scope | 新版本、受影响 claim/episode/hypothesis/Work、需重算列表 | 只能改用户可编辑字段；`share=true` 仅允许 visited；状态离开 visited 时自动收回 share 并阻断对外作品；依据变更停用依赖理解、标记相关作品需复核；旧异步结果版本过期后不能覆盖 |
@@ -58,7 +60,22 @@
 | `forget` | targetType/targetId（source/asset/episode/claim/intent/hypothesis/work）、`purge` | 遗忘结果、级联受影响的 claim/hypothesis/Work/episode、取消的 Job、说明 | 删除 Source/Asset 时移除派生 Evidence/索引、取消未处理 Job、重算 Claim 并停用依赖理解；`purge=false` 保留拒绝记录，`purge=true` 清除目标记录；已导出独立文件无法远程收回，明确提示 |
 | `compose` | tripId、audience、format（zine/guide）、episodeIds 可空、locks、可选 export | 可编辑 Work 草稿、被排除项、导出状态 | 非 private 只取 visited+share 且绝不包含 privateNote；无确认到访 `NO_CONFIRMED_CONTENT`；版面是第 1 周占位，正式 Zine/攻略版式由 C 适配；`export=true` 返回 `not_connected` 而非假报成功 |
 
-补充：`reconstruct` 的 `intents` 是可选增量字段，用于把用户原句/愿望落为 `Intent`（要求来源或证据）；`applyAsync` 为内部异步接缝，不列为公开第九命令之外的业务命令。
+补充：`reconstruct` 的 `intents` 是可选增量字段，用于把用户原句/愿望落为 `Intent`（要求来源或证据）；`applyAsync` 为内部异步接缝，不列为公开第九命令之外的业务命令。`ocrChunks` 结构见下节，`placeHints` 为 `{place: [同名分支候选...]}`，只作为未定位候选，不自动选分支。
+
+### OCR 后处理与本地草稿
+
+`ocrChunks` 每项：
+
+```json
+{"sourceId":"source-1","assetId":"asset-1","page":1,"offsetY":0,
+ "blocks":[{"rawText":"展览馆 预约成功","box":[10,10,200,40],"confidence":0.9}]}
+```
+
+- `offsetX/offsetY` 是该分块在长图中的偏移；还原后的绝对 `box=[x0,y0,x1,y1]`、`page`、原始 `rawText` 与规范化 `text` 一起保留。
+- 重叠分块中坐标相交且文本相同/包含的行会合并，保留更长文本、较高置信度与并集框；不相似的相邻文本不会强行合并。
+- 块按页、纵向、横向阅读顺序排序并生成行组；提取出的每条 Evidence 仍回指原句、OCR 区域或元数据。
+- 本地提取只产生候选：预约/计划词→`planned`，取消词→`cancelled`，建议/攻略/推荐→`candidate` 且不产生 booking；愿望/条件落为 `Intent`（默认 `scope=this_trip`），不会写成 `visited` 或启用的长期 `Hypothesis`。
+- 图片没有文字时不猜店名，保留为待处理素材；截图/票据的保存时间不作为出行时间，照片拍摄时间可作候选时间并以 `metadata` 证据回指；同一截图的多个不同地点可各自形成候选；同名分支保留在 `placeCandidates` 并列入未确定项。
 
 ### 异步结果
 
@@ -74,13 +91,13 @@
 
 - 合成命令样例：[test-fixtures/agent-week1.json](../test-fixtures/agent-week1.json)（capture → reconstruct → correct → learn → compose）。
 - 原有样例：[test-fixtures/trip.json](../test-fixtures/trip.json) 未改。
-- 运行：仓库根 `python -m unittest discover -s tests -v`。
-- 实现：`memory/models.py`（对象定义）、`memory/service.py`（假接口）、`memory/__init__.py`（兼容导出与既有 `visits`）。
+- 运行：仓库根 `python -m unittest discover -s tests -v`；独立 22 项 B 验收输出 `python -m memory.acceptance`（JSON）。
+- 实现：`memory/models.py`（对象定义）、`memory/service.py`（假接口）、`memory/ocr.py`（OCR 后处理）、`memory/extract.py`（离线草稿提取）、`memory/acceptance.py`（22 项独立验收）、`memory/__init__.py`（兼容导出与既有 `visits`）。
 
-## 5. 明确未接入（第 1 周边界）
+## 5. 明确未接入（当前边界）
 
-- 真实 OCR、图像理解、语音转写、链接正文解析、模型推理（第 2 周）。
-- Android 收件箱/持久化/系统分享（成员 A）；B 只提供 capture/reconstruct 的内存契约。
-- 地点/玩法数据、真实路程、排队/预算重排与行程写入（成员 C）；`suggest`/`revisePlan` 的 route/budget 为 unknown，adopt 不写 Trip。
+- 真实 OCR 引擎、图像理解、语音转写、链接正文抓取、语言模型推理仍未接入；当前仅提供 OCR 结果后处理、公开文本/OCR 的规则提取与模型结果校验接口。
+- Android 收件箱/持久化/系统分享（成员 A）；B 只提供 capture/reconstruct 的内存契约。main 已有 A 的原生收件箱与 C 的路线适配；Android 与服务端 B 进程的同一实例/重启恢复仍未接通。
+- 地点/玩法数据、真实路程、排队/预算重排与行程写入（成员 C）；`suggest`/`revisePlan` 的 route/budget 为 unknown，adopt 不写 Trip；调用方应走 C 的 RouteAgent/TripCommands 适配入口。
 - Zine/攻略正式排版、渲染与导出（成员 C）；`compose` 仅占位页。
-- 22 项验收样例的接口结果：产品文档引用的 `docs/途拾记-v6-验收样例.json` 未在工作区出现，无法核对未定义的 22 项；待样例提供后补齐。
+- 产品基线引用的 `docs/途拾记-v6-验收样例.json` 仍未出现在工作区；[memory/acceptance.py](../memory/acceptance.py) 的 22 项是 B 按已写明要求自建的独立合成验收，不冒充缺失的官方 v6 夹具。

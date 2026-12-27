@@ -227,6 +227,7 @@ class Episode(TypedDict):
     claimIds: list[str]
     sourceIds: list[str]
     intentIds: list[str]
+    placeCandidates: NotRequired[list[str]]
     duplicateGroup: NotRequired[str | None]
     revision: int
 

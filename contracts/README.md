@@ -6,12 +6,14 @@
 
 路线接口输入按顺序的各站停留分钟、相邻段分钟和可用分钟。负结果表示超时，缺段拒算。后续多证据、反馈和模型接口先补样例、兼容说明和测试再合并。
 
-## Agent API（B · 第 1 周假接口）
+## Agent API（B · 假接口、OCR 后处理与离线草稿）
 
 成员 B 在 `memory/` 增加 Source、Asset、Intent、Evidence、Claim、Episode、Hypothesis、Feedback、Work、Job 的数据定义，以及 `capture / reconstruct / suggest / revisePlan / correct / undo / learn / forget / compose` 的内存假接口。全部写入带 `operationId` 与 `baseRevision`，重复操作幂等，异步旧结果按版本丢弃；模型只能提出候选，不能直接写入已到访或启用的长期理解；`privateNote` 不进入非 private 作品，非 visited 不可进入回忆或公开投影。
 
 本次为增量协议：既有 v1 `trip.json` 字段与消费方（`memory.visits`、`routes.remaining_minutes`、`creative.guide`、`video.storyboard`）不变，`AgentService.snapshot()` 可还原 v1 形状。完整字段、命令与失败行为见 [Agent API v1](agent-api-v1.md)，合成样例见 [agent-week1.json](../test-fixtures/agent-week1.json)。
 
-当前未接入真实 OCR/模型/网络/持久化、Android 收件箱（A）、路线与行程写入（C）、正式排版渲染与导出（C）。`suggest`/`revisePlan` 的 route/budget 返回 unknown，`compose` 仅生成占位页且导出返回 `not_connected`。
+当前未接入真实 OCR 引擎/图像理解/语音/语言模型/网络/持久化、Android 收件箱（A）、路线与行程写入（C）、正式排版渲染与导出（C）。`suggest`/`revisePlan` 的 route/budget 返回 unknown，`compose` 仅生成占位页且导出返回 `not_connected`。
+
+B 另提供 `memory/ocr.py`（文本规范化、长图分块坐标还原与重叠行合并）、`memory/extract.py`（无模型时的本地候选草稿：来源回指、预约/取消/建议区分、无 GPS、重复照片、同名分支候选、意图）与 `memory/acceptance.py`（22 项独立合成验收，`python -m memory.acceptance` 输出接口结果）。`reconstruct` 可直接接收 `ocrChunks`/`placeHints` 或在省略 `proposals` 时走离线草稿；`placeCandidates` 为同名地点的未定位候选；同一截图可支撑多个不同地点，同一 `(assetId, place)` 的重复照片折叠。官方 `docs/途拾记-v6-验收样例.json` 仍缺失，这 22 项不冒充该夹具。
 
 纯文字经历的 assetId 允许显式为 null，保留在已确认经历中，分镜跳过无图项。非空 ID 必须引用 assets。对外 Zine 只展示获授权的地点和推荐语，不附原始证据图片。重复选择同一经历时保留首次位置。
