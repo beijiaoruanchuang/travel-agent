@@ -70,6 +70,11 @@ def describe(route, changes):
     for i, day in enumerate(route["days"], 1):
         places = [s["place"] for s in day["steps"] if "place" in s]
         order = " → ".join(places) if places else "直达终点"
+        if day.get("reportedStops"):
+            last = day["reportedStops"][-1]
+            yield f"已于 {last['departure'][11:16]} 离开{last['place']}，下列站序仅列剩余行程。"
+            if last["variableFenEstimated"] or last["walkMetersEstimated"]:
+                yield "  当天未填的已用费用或步行距离沿用计划估算。"
         if i <= route.get("completedDays", 0):
             yield f"第{i}天 已结束，原计划 {order}"
             continue
@@ -77,6 +82,9 @@ def describe(route, changes):
                f"余量 {day['slack']} 分钟，步行 {day['walkMeters']} 米，预计 {day['spentFen']/100:g} 元")
         for change in changes:
             if day["date"] == change["date"]:
+                for service in change["connections"]:
+                    yield (f"  {service['origin']} → {service['destination']} 建议班次由 "
+                           f"{service['before'][11:16]} 改为 {service['after'][11:16]}，请自行核对余票。")
                 yield (f"  余量 {change['slackMinutes']:+} 分钟，步行 {change['walkMeters']:+} 米，"
                        f"费用 {change['spentFen']/100:+g} 元")
         risk = day["risk"]["critical"]
@@ -105,6 +113,8 @@ def arrange(data, route, edits, completed):
             raise ValueError("INVALID_DAY_ORDER")
         available = {v["id"] for v in days[date]["visits"]}
         locked = {v["id"] for v in days[date]["visits"] if v.get("appointment") or v.get("must")}
+        locked.difference_update(s["stopId"] for day in route["days"] if day["date"] == date
+                                 for s in day.get("reportedStops", []))
         if not locked.issubset(ids) or not set(ids) <= available:
             raise ValueError("UNAVAILABLE_OR_LOCKED_DATE")
         updates[date] = dict(mode=mode, ids=ids)
@@ -122,7 +132,16 @@ def impact(before, after):
     for a, b in zip(before.get("days", []), after.get("days", [])):
         if a == b:
             continue
-        result.append(dict(date=b["date"], previous=stops(a), order=stops(b),
+        reported = {e["stopId"] for e in b.get("reportedStops", [])}
+        old = {(s["origin"], s["destination"]): s["depart"] for s in a["steps"] if "connectionMargin" in s}
+        connections = []
+        for step in b["steps"]:
+            origin, dest = step["origin"], step["destination"]
+            prior = old.get((origin, dest))
+            if prior and "connectionMargin" in step and prior != step["depart"]:
+                connections.append(dict(origin=origin, destination=dest, before=prior, after=step["depart"]))
+        result.append(dict(date=b["date"], previous=[k for k in stops(a) if k not in reported],
+                           order=stops(b), connections=connections,
                            arrivalBefore=a["steps"][-1]["arrive"], arrivalAfter=b["steps"][-1]["arrive"],
                            walkMeters=b["walkMeters"]-a["walkMeters"], spentFen=b["spentFen"]-a["spentFen"],
                            slackMinutes=b["slack"]-a["slack"], riskBefore=a["risk"]["level"],

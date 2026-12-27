@@ -83,7 +83,10 @@ class TripStore:
             latest = self._read(db, scope)
             if latest["revision"] != base:
                 raise ValueError("TRIP_REVISION_CONFLICT")
-            if request["command"] == "finishDay":
+            if request["command"] == "leaveStop":
+                from .day_progress import leave_stop
+                trip, previous = leave_stop(latest["trip"], request), None
+            elif request["command"] == "finishDay":
                 from .multiday_agent import finish_day
                 trip, previous = finish_day(latest["trip"], request), None
             elif request["command"] == "progress":
@@ -97,7 +100,8 @@ class TripStore:
                 if latest["trip"] and latest["trip"].get("kind") != trip.get("kind"):
                     raise ValueError("TRIP_KIND_CONFLICT")
                 if latest["trip"] and (latest["trip"]["status"] == "finished" or
-                        latest["trip"].get("progress", []) != trip.get("progress", [])):
+                        latest["trip"].get("progress", []) != trip.get("progress", []) or
+                        latest["trip"].get("dayProgress", []) != trip.get("dayProgress", [])):
                     raise ValueError("PROGRESS_CONFLICT")
                 if (trip["owner"], trip["tripId"]) != scope or trip["route"]["baseRevision"] != base:
                     raise ValueError("INVALID_TRIP")

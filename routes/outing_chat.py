@@ -278,7 +278,7 @@ class OutingSession:
             return dict(blocked="、".join(expired) or str(exc), visits=visits, direct=direct)
 
     def _refresh(self):
-        if self.clock() - self.created >= 600:
+        if self.clock() >= self.created + 600:
             raise ValueError("本次地图快照已超过十分钟，请重新规划。")
         if not self.memory:
             return
@@ -591,7 +591,10 @@ class OutingSession:
             self.pending = candidate
             raise ValueError(f"当前候选未找到可行路线。可将{hint}，预计经过{' → '.join(pick['names'])}。输入“接受建议”重算。")
 
-    def edit(self, text, revision, operation_id):
+    def edit(self, text, revision, operation_id, *, order=None):
+        if order is not None and (text or not isinstance(order, list) or
+                                  not all(isinstance(k, str) for k in order)):
+            raise ValueError("INVALID_ORDER")
         progress = progress_command(text)
         arrived = re.fullmatch(r"([01]?\d|2[0-3])[:：]([0-5]\d)到达终点", text)
         retry = text == "重新规划"
@@ -599,7 +602,7 @@ class OutingSession:
             raise ValueError("INVALID_OPERATION_ID")
         if not self.finished and (operation_id in self.receipts or not (progress or arrived or retry)):
             self._refresh()
-        request = (natural(revision), text)
+        request = (natural(revision), text if order is None else tuple(order))
         if operation_id in self.receipts:
             previous, response = self.receipts[operation_id]
             if request != previous:
@@ -646,6 +649,12 @@ class OutingSession:
             self.history.clear()
             self.receipts.clear()
             action = "progress" if progress else "retry"
+        elif order is not None:
+            visits = draft["pick"]["visits"]
+            if len(order) < 2 or sorted(order) != sorted(v["sourceId"] for v in visits):
+                raise ValueError("INVALID_ORDER")
+            draft["sequence"] = tuple(order)
+            action = "sequence"
         elif text == "接受建议":
             if pending is None:
                 raise ValueError("当前没有待确认的建议。")

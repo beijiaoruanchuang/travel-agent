@@ -41,6 +41,9 @@ def optimize(data, *, provider=None, memory=None):
             yield dict(source="same_point", mode="stay", minutes=0, feeFen=0, walkMeters=0)
             return
         for row in schedules.get((a, b), []):
+            if row.get("cancelled") is True:
+                reasons["cancelled"] += 1
+                continue
             leave = instant(row["departure"]) if "departure" in row else at
             if leave >= at + timedelta(minutes=natural(row.get("buffer", 0))):
                 yield row
@@ -100,7 +103,8 @@ def optimize(data, *, provider=None, memory=None):
             for group in permutations(options, count):
                 if not mandatory.issubset(group) or mode == "manual" and group != selected:
                     continue
-                paths = [(start, fixed, 0, [])]
+                paths = [(start, fixed + natural(day.get("incurredFen", 0)),
+                          natural(day.get("walkedMeters", 0)), [])]
                 a = day["from"]
                 for b in (*group, day["to"]):
                     expanded = []
@@ -229,7 +233,21 @@ def main():
     parser.add_argument("--owner")
     parser.add_argument("--trip-id")
     parser.add_argument("--trip-db", type=Path, help="Review and explicitly adopt the dated proposal")
+    events = parser.add_mutually_exclusive_group()
+    events.add_argument("--leave-stop", nargs=2, metavar=("STOP_ID", "DEPARTURE"))
+    events.add_argument("--finish-day", nargs=3, metavar=("ANCHOR_ID", "ARRIVAL", "TOTAL_FEN"))
+    parser.add_argument("--variable-fen", type=int, help="Cumulative today, excluding fixed charges")
+    parser.add_argument("--walked-meters", type=int)
+    parser.add_argument("--visited", nargs="*", default=[])
+    parser.add_argument("--ready-at")
+    parser.add_argument("--operation-id")
     args = parser.parse_args()
+    if (args.leave_stop or args.finish_day) and not (args.trip_db and args.operation_id):
+        parser.error("progress requires --trip-db and a reusable --operation-id")
+    if (args.variable_fen is not None or args.walked_meters is not None) and not args.leave_stop:
+        parser.error("variable costs and walking apply to --leave-stop")
+    if (args.ready_at or args.visited) and not args.finish_day:
+        parser.error("ready time and visited stops apply to --finish-day")
     data = json.loads(args.input.read_text(encoding="utf-8-sig"))
     if (args.memory_file or args.trip_db) and not (args.owner and args.trip_id):
         parser.error("memory or storage requires --owner and --trip-id")
@@ -250,10 +268,42 @@ def main():
                                       data, memory=memory, provider_factory=factory)
         scope = dict(owner=args.owner, tripId=args.trip_id, baseRevision=service.revision,
                      tripRevision=agent.current()["revision"])
+        if args.leave_stop or args.finish_day:
+            current = agent.current()
+            trip = current["trip"]
+            if not trip or trip.get("kind") != "multiday":
+                parser.error("no saved multi-day itinerary")
+            if current.get("operationId") == args.operation_id:
+                parser.error("此操作已保存，重开时请去掉进度参数。")
+            if trip["status"] == "finished":
+                parser.error("行程已结束。")
+            request = dict(scope, operationId=args.operation_id)
+            if args.leave_stop:
+                request.update(stopId=args.leave_stop[0], departure=args.leave_stop[1])
+                if args.variable_fen is not None:
+                    request["variableFen"] = args.variable_fen
+                if args.walked_meters is not None:
+                    request["walkMeters"] = args.walked_meters
+                agent.execute("leaveStop", request)
+            else:
+                day = trip["route"]["days"][len(trip["progress"])]
+                anchor, arrival, total = args.finish_day
+                request.update(date=day["date"], anchor=anchor, arrival=arrival,
+                               spentFen=natural(int(total)), visited=args.visited)
+                if args.ready_at:
+                    request["readyAt"] = args.ready_at
+                agent.execute("finishDay", request)
+            current = agent.current()
+            print(summary(current))
+            if current["trip"]["status"] == "finished":
+                return
+            scope["tripRevision"] = current["revision"]
         result = agent.execute("suggest", dict(scope, operationId=uuid4().hex))["data"]
         proposal = result["proposal"]
         print(json.dumps(proposal["route"], ensure_ascii=False, indent=2))
         from .day_edits import describe, parse_edit, explain, ERROR_MESSAGES
+        if not result["canAdopt"]:
+            print("无法继续排程，已报告的进度保留。", explain(proposal["route"]))
         while result["canAdopt"]:
             print(*describe(proposal["route"], result["dayChanges"]), sep="\n")
             try:

@@ -99,7 +99,7 @@ class RouteAgent:
         agent = cls(service, store, plan, lambda: LocalWalk(session.provider), clock=session.clock)
 
         def check():
-            if session.finished or session.revision != view["revision"] or session.clock() - session.created >= 600:
+            if session.finished or session.revision != view["revision"] or session.clock() >= session.created + 600:
                 raise ValueError("STALE_OUTING")
             if session.memory and session.memory.read() != session.snapshot:
                 raise ValueError("MEMORY_REVISION_CONFLICT")

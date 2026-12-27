@@ -17,6 +17,9 @@ def summary(snapshot):
         if trip["status"] == "finished":
             return f"行程已结束 · 实际支出 {trip['actualFen']/100:g} 元"
         if trip["route"]["status"] == "refresh_required":
+            if trip.get("dayProgress"):
+                last = trip["dayProgress"][-1]
+                return f"{last['departure'][11:16]} 已离开{last['place']} · 后续路线待重算"
             return f"已结束 {len(trip['progress'])} 天 · 后续路线待重算"
         return f"已保存版本 {snapshot['revision']} · {len(trip['route']['days'])} 天 · 预计 {trip['route']['spentFen']/100:g} 元"
     if trip["status"] == "finished":
