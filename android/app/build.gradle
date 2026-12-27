@@ -7,11 +7,12 @@ android {
         applicationId 'com.no1.tushiji'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1-dev'
+        versionCode 3
+        versionName '0.2.1'
     }
     buildTypes { debug { applicationIdSuffix '.dev' } }
     sourceSets.debug.assets.srcDir '../../test-fixtures'
+    sourceSets.main.assets.srcDir '../../routes/map_ui'
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

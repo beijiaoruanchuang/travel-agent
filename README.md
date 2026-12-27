@@ -17,7 +17,9 @@
 
 - Python 3.12，无第三方依赖。根目录运行 `python -m unittest discover -s tests -v`。
 - Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
-- 当前 Android 读取本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数；`memory/` 另提供 B 第 1 周的数据模型与 9 个内存假接口（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）。尚未接通客户端持久化、真实 OCR/模型、地图路线或正式排版渲染，`compose` 仅占位页、导出未连接；详见 [memory/README.md](memory/README.md) 与 [Agent API](contracts/agent-api-v1.md)。
+- Android 与 B、C 模块联调：运行 `python -m routes.desktop_bridge --port 8787`，真机执行 `adb reverse tcp:8787 tcp:8787`，见 [联调接口](contracts/app-bridge.md)。界面风格见 [taste/tushiji](taste/tushiji/index.html)。
+- Windows 上项目路径含中文时，Android 单元测试会报 ClassNotFoundException，请复制到纯英文路径后运行。
+- 未连接电脑时 Android 显示本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数；`memory/` 另提供 B 第 1 周的数据模型与 9 个内存假接口（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）。尚未接通客户端持久化、真实 OCR/模型、地图路线或正式排版渲染，`compose` 仅占位页、导出未连接；详见 [memory/README.md](memory/README.md) 与 [Agent API](contracts/agent-api-v1.md)。
 
 ## 阅读顺序
 
