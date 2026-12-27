@@ -226,3 +226,41 @@ git fetch origin 后 main 为 bc4df78，已通过 PR #2 合入 C 至 0ccb278。m
 [接口、命令与实测结果](C-agent-route.md)。B 的 suggest / revisePlan 由 C 适配器调用，输出路程、预算和修改差值。用户确认后保存 planned 行程，SQLite 支持版本冲突、幂等重试、重开重算和撤销。命令行 --trip-db 可使用持久化入口。高德真实查询配模拟日程，移除可选站增加余量 24 分钟，已知交通费 3 元，场馆费用未知。临时测试库已清理。
 
 python -m unittest discover -s tests -v 通过 231/231。临时 origin/main bc4df78 叠加 C 分支路线代码和测试共 271/271 通过。python -X utf8 -m routes.check_agent_trip 和 --live 均跑通。没有改 B 或 Android，无后台任务，未推送。原五项换行差异保留。下一步 A 接入确认与重开页面，B 的调用方改走 C 适配入口；直接裸调 B 仍保留旧占位逻辑。创作模块另行处理。
+
+## 第三十一轮 · 路线与 Agent 竞品复核
+
+[对照、复现步骤与验收建议](C-route-gap-review.md)。fetch 确认 PR #3 已合入 origin/main 9505f69，routes 与 C 283363d 一致。test_route_agent.py 11/11 通过；额外复现执行进度未持久化、纯返程采纳抛 AgentError、无关 capture 阻断重开重算。本次只审计与更新文档，未改业务代码、未推送。下一步 C 优先补三项回归和修复，A 对接 Android 统一入口。竞品仅核对官方说明，未实机对测。
+
+## 第三十二轮 · C 路线 P0 · 21a852f
+
+[联调入口和重启命令](C-agent-route.md)。修复采纳后离站与结束进度丢失、纯返程无法采纳、无关记忆阻断重开。新增账号和行程隔离入口、修改差值、地图折线与导航链接。迟到和排队优先保留原站，尝试缩短一个未锁定且未指定时长的可选站 5 或 10 分钟，用户接受才改动。属于有限搜索，未证明全局最优。
+
+python -m unittest discover -s tests -v 本分支 241/241 通过，含 tests/test_route_p0.py 新增 10 项。临时导出 origin/main 9505f69 叠加本次 C 代码及测试，281/281 通过，合成 routes.check_agent_trip 通过。--live 北京真实高德查询配模拟时间，国家大剧院 → 中国钱币博物馆 → 大千画廊美术馆 → 北京南站，三段折线数 8、4、13。保留博物馆去掉画廊，步行减少 444 米，预计早到 24 分钟，余量 49 → 73 分钟。已知交通费 3 元，场馆费用不完整。模拟晚离站 15 分钟，重建会话从钱币博物馆 14:51 继续，保存直返版本 5，16:55 结束。未做 GPS 或手机实测。
+
+未改 A/B/D，未推送，无后台任务。下一步 A 对接 TripCommands、应用私有库和导航唤起，B 提供同一可恢复实例，联合验收进程重启和撤权。多日采纳与恢复另行处理。原五项换行差异保留。
+
+## 第三十三轮 · C 路线 P1 · 693ba4a
+
+[复测、接口、数据来源和产品方案差距](C-route-P1.md)。多日行程支持预览、预算与日期调整、二次核算后采纳、离线读库及撤销。单日和多日新增延误情景试算。保留体验的替代推荐支持本地候选和按核验地点名检索。公开口碑覆盖 7 处 12 条，独立玩法索引有 7 处 8 条已核验资料。
+
+feature/route-creative 下 python -m unittest discover -s tests -v 通过 257/257，含 tests/test_route_p1.py 16 项。临时 origin/main 9505f69 叠加 283363d 之后 C 的 P0、P1 代码与测试通过 297/297，合成 routes.check_agent_trip 通过。多日 CLI 临时库写入及重新读库通过。网页来源已核对，本轮交通和地点检索为测试数据，未实测真机、高德多日或铁路票务。无后台任务，未推送。A/B/D 未改，原五项换行差异保留。下一步优先补跨日执行恢复、一片街区的实勘数据和在站个人素材找回，作品另行开发。
+
+## 第三十四轮 · 授权收藏、在站找回与跨日重排
+
+feature/route-creative，基于 fc2c18a。本轮联调方式如下。
+
+- routes/recall_index.py 的 RecallIndex(owner, trip_id, read_saved, service=service) 传给 OutingSession 的 recall_index。宿主每次提供当前授权列表。独立本地收藏也可用 outing_chat 的 --saved-file 配合 --owner、--trip-id。字段见 tests/test_route_continuity.py 的 Recall。需要 owner、tripId 或 global 范围、companionScope、active、allowRecall、placeId（候选稳定 ID）、savedId、kind（pose、viewpoint、dish）、action、sourceId、from、until。关联历史素材另带 historyTrip 和 episodeId，使用 B 的 snapshot 和 get 重新验证 visited 及素材可用状态。独立 CLI 没有持久化的 B 历史，不可用时不展示。
+- 起步按出发时刻从同类候选中优先试排收藏，受预约、用户固定项和路线可行性约束。savedStops 仅提示有收藏。TripCommands.execute 调用 atStop，带 owner、tripId、stopId、at，可带 dismiss 指定 savedId。命令行输入“我在地点全名”。一次显示一个动作，仅当前会话忽略，不写到访。撤权会隐藏提示，不擅改已采纳路线。
+- routes/multiday_agent.py 新增 finishDay，沿用版本和操作 ID，传 date、anchor（当日终点 ID）、arrival、visited（本人报告的计划站 ID 列表，可空）、spentFen、可选 readyAt（次日最早可出发时间）。提交后用最新 tripRevision 重新 suggest、确认采纳。原计划前缀和实际事件分存，跳过的必去站若无后续日期候选会阻断。已走天数不参与新优化，剩余预算扣除实际支出。锁定班次错过且无替代时保留事实，待宿主补票务数据。当前按日结算，尚不支持多日中途逐站续排。
+- routes/experience_sources.json 增加 12 处，来源为西城区政府[名录第三页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html)和[第四页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html)。2026-12-26 按索引精确匹配可用 19 处、20 项玩法。未实勘，开放与收费须另核。python -m routes.web_evidence --probe 同页复用一次请求，名录按行核对。已用网页工具核对两页，自动探测用模拟响应测试，未实测所有来源可达性。
+- python -m unittest discover -s tests -v 通过 265/265，含本轮 8 项。临时 origin/main 9505f69 叠加从 283363d 至本轮的 C 路线与测试通过 305/305。未改 A/B/D，未推送，无后台任务。下一步接入 A 的授权收藏与在站入口、B 的真实历史素材实例，实测高德同店命中和跨日班次变更。
+
+## 第三十五轮 · 多日拖动与按日优化 · bfdeed4
+
+feature/route-creative 的 [C 端联调与复测说明](C-day-edits.md)。支持日内排序、跨日移站、保留选点的省时与少走路优化、失败保留原方案、按日查看时间费用及风险差异。合成测试中省时方案早到 40 分钟，多走 390 米，多花 6 元。另测预约迟到 55 分钟时拒绝改动。
+
+python -m unittest discover -s tests -v 本地 274/274（含已有未提交桥接测试），origin/main 9505f69 临时副本叠加 C 路线和测试 311/311。多日 CLI 临时库验证省时、日期不可用和确认写入。未推送、无后台任务。未改已有桥接文件及客户端。当前进程没有 AMAP_WEB_KEY，未跑高德及 Android 实测。下一步由 A 接入拖动预览并联调真实地图，C 继续完善多日站间进度与中断恢复。本文件已有独立联调记录，保留在工作区。
+
+## 第三十六轮 · 交互地图与逐站恢复
+
+feature/route-creative 基于 bfdeed4。[界面、命令及接口](C-interactive-map.md)。沿用已有 desktop_bridge 和测试，新增 routes/map_ui、export_map、day_progress。Python 本地全量 283/283，临时 origin/main 9505f69 叠加 C 路线与测试 323/323。浏览器实测 390×844 和 1160×740，鼠标和模拟触控换序、侧栏拖动、平移、全程、选点、撤销和单文件导出通过。宿主机本地服务 http://127.0.0.1:8787/map 启动时 PID 33452，五个资源 HTTP 200，后续先查 /health 避免重复启动。输出 ../../outputs/途拾记-交互路线地图.html，预览 ../route-map-mobile.jpg 与 ../route-map-desktop.jpg。当前环境未检测到 AMAP_WEB_KEY，真实高德地图与 Android 客户端内嵌待联调。未修改 A/B/D，未推送。

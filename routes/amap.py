@@ -36,10 +36,28 @@ def _number(value):
     raise ValueError("invalid route measurement")
 
 
+def polylines(steps):
+    output = []
+    for step in steps if isinstance(steps, list) else []:
+        path = step.get("polyline") if isinstance(step, dict) else None
+        if isinstance(path, dict):
+            path = path.get("polyline") or path.get("value")
+        if not isinstance(path, str):
+            continue
+        try:
+            points = [tuple(map(float, pair.split(","))) for pair in path.split(";") if pair]
+            if len(points) >= 2 and all(-180 <= x <= 180 and -90 <= y <= 90 for x, y in points):
+                output.append(path)
+        except ValueError:
+            continue
+    return output
+
+
 class AmapWalking:
     source = "amap-walking-v5"
 
-    def __init__(self, points, key):
+    def __init__(self, points, key, *, geometry=False):
+        self.geometry = geometry
         self._points = {k: _point(v) for k, v in points.items()}
         self._key = key
 
@@ -62,7 +80,7 @@ class AmapWalking:
         stamp = datetime.now(timezone.utc).isoformat(timespec="minutes")
         try:
             data = _request({"key": self._key, "origin": origin,
-                             "destination": destination, "show_fields": "cost"})
+                             "destination": destination, "show_fields": "cost,polyline" if self.geometry else "cost"})
             if data["status"] != "1":
                 return {"reason": "provider_error", "queriedAt": stamp}
             paths = data["route"]["paths"]
@@ -74,7 +92,8 @@ class AmapWalking:
             if meters and not seconds:
                 raise ValueError("missing walking time")
             return {"minutes": (seconds + 59) // 60, "meters": meters,
-                    "feeFen": 0, "queriedAt": stamp}
+                    "feeFen": 0, "queriedAt": stamp,
+                    **({"polylines": polylines(path.get("steps"))} if self.geometry else {})}
         except TimeoutError:
             reason = "timeout"
         except (OSError, HTTPException):

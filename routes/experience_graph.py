@@ -44,6 +44,15 @@ class ExperienceGraph:
                                       ("feature", "activity", "url", "reviewed", "expires")}
         return {"hold": blocked, "evidence": [e for k, e in supported.items() if k not in conflicts]}
 
+    def places_for(self, feature, day):
+        """Only public names with a currently reviewed branch can seed a map lookup."""
+        for records in self.branches.values():
+            for row in records:
+                if row["feature"] == feature and any(
+                        e["feature"] == feature for e in self.lookup(row, day)["evidence"]):
+                    yield row["place"]
+                    break
+
     def reference(self, item, day):
         """Display-only leads. Never add these to the rankable features."""
         address = street(item.get("address"))

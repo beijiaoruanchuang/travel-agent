@@ -68,6 +68,10 @@ def apply_window(stop, state):
     if pid not in state["bookings"]:
         return
     start, end = state["bookings"][pid]
+    stop["admission"] = [start.isoformat(), end.isoformat()]
+    stop["venueClosesAt"] = stop.get("closesAt")
+    if pid in state["hours"]:
+        stop["manualHours"] = [t.isoformat() for t in state["hours"][pid]]
     if start == end:
         stop["appointment"] = start.isoformat()
         return

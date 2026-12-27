@@ -129,7 +129,8 @@ def timing(data, now):
         hour, rest = re.split(r"点|[:：]", clock)
         h = int(hour) if hour.isdecimal() else ("一二三四五六".index(hour.replace("两", "二")) + 1)
         minutes = 30 if rest == "半" else int(rest.rstrip("分") or 0)
-        return day.replace(hour=h if h > 12 else h + 12, minute=minutes, second=0, microsecond=0)
+        return day.replace(hour=h if data.get("clock24") or h >= 12 else h + 12,
+                           minute=minutes, second=0, microsecond=0)
 
     start, deadline = parse(data["start"] or "14:00"), parse(data["deadline"])
     if start <= now:
