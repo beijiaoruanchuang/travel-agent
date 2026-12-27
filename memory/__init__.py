@@ -35,14 +35,21 @@ __all__ = [
 
 
 def visits(trip):
-    if trip["version"] != 1:
+    if type(trip["version"]) is not int or trip["version"] != 1:
         raise ValueError("unsupported contract")
-    assets = set(trip["assets"])
+    ids = trip["assets"]
+    if not isinstance(ids, list) or not all(isinstance(i, str) and i.strip() for i in ids):
+        raise ValueError("invalid assets")
+    assets = set(ids)
     seen = set()
     result = []
     for event in trip["episodes"]:
         key = event["episodeId"]
-        if not key or key in seen or event["assetId"] not in assets:
+        asset = event["assetId"]
+        if event["status"] not in EPISODE_STATUSES:
+            raise ValueError("invalid episode status")
+        if (not isinstance(key, str) or not key.strip() or key in seen
+                or (asset is not None and (not isinstance(asset, str) or asset not in assets))):
             raise ValueError("duplicate episode or missing evidence")
         seen.add(key)
         if event["status"] == "visited":

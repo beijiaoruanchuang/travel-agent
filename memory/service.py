@@ -20,6 +20,8 @@ themselves.
 from __future__ import annotations
 
 import copy
+from functools import wraps
+from threading import RLock
 import json
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -139,6 +141,15 @@ class AgentError(Exception):
         return {"ok": False, "error": error}
 
 
+def _serialized(method):
+    """Keep revision checks, rollback and readers atomic within one instance."""
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return guarded
+
+
 class AgentService:
     """In-memory fake of member B's agent service.
 
@@ -166,6 +177,7 @@ class AgentService:
             lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
         )
         self._storage_limit_bytes = storage_limit_bytes
+        self._lock = RLock()
         self._revision = 0
         self._objects: dict[str, dict[str, dict[str, Any]]] = {
             name: {} for name in _OBJECT_TYPES
@@ -191,12 +203,14 @@ class AgentService:
     # Public entry points
     # ------------------------------------------------------------------
     @property
+    @_serialized
     def revision(self) -> int:
         return self._revision
 
+    @_serialized
     def execute(self, command: str, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Run one command atomically and return the shared response envelope."""
-        if command not in self._handlers:
+        if not isinstance(command, str) or command not in self._handlers:
             raise AgentError("UNKNOWN_COMMAND", f"unknown command: {command}")
         if payload is None:
             payload = {}
@@ -272,6 +286,7 @@ class AgentService:
         """
         return self.execute("applyAsync", payload)
 
+    @_serialized
     def snapshot(self, trip_id: str, *, owner: str = "local", city: str = "",
                  include_private: bool = False) -> dict[str, Any]:
         """Project stored B objects back to the shared trip v1 shape.
@@ -318,6 +333,7 @@ class AgentService:
             "episodes": episodes,
         }
 
+    @_serialized
     def get(self, collection: str, object_id: str, *, owner: str = "local") -> dict[str, Any]:
         """Return a copy of one stored object (owner-only view)."""
         if collection == "jobs":
@@ -2616,10 +2632,10 @@ class AgentService:
             raise AgentError("INVALID_REQUEST", f"unsupported format: {work_format}")
         selected_ids = payload.get("episodeIds")
         if selected_ids is not None:
-            if not isinstance(selected_ids, list):
+            if not isinstance(selected_ids, list) or not all(isinstance(i, str) for i in selected_ids):
                 raise AgentError("INVALID_REQUEST", "episodeIds must be a list")
             selected: list[dict[str, Any]] = []
-            for episode_id in selected_ids:
+            for episode_id in dict.fromkeys(selected_ids):
                 episode = self._get("episodes", episode_id, owner)
                 if episode.get("tripId") != trip_id:
                     raise AgentError("TRIP_MISMATCH", f"episode belongs to another trip: {episode_id}")
@@ -2655,7 +2671,9 @@ class AgentService:
         unknowns: list[dict[str, Any]] = []
         if work_format == "zine":
             for index, episode in enumerate(eligible):
-                asset = self._objects["assets"].get(episode.get("assetId") or "")
+                # Sharing a place and tip never authorizes its underlying evidence.
+                asset = (self._objects["assets"].get(episode.get("assetId"))
+                         if audience == "private" else None)
                 layers: list[dict[str, Any]] = []
                 if asset is not None and asset.get("owner") == owner and asset.get("status") == "available":
                     layers.append(
@@ -2668,7 +2686,7 @@ class AgentService:
                             "lock": [],
                         }
                     )
-                elif episode.get("assetId") is not None:
+                elif audience == "private" and episode.get("assetId") is not None:
                     unknowns.append(
                         {"type": "episode", "id": episode["episodeId"],
                          "field": "assetId",
@@ -2819,6 +2837,8 @@ class AgentService:
         return owner
 
     def _get(self, collection: str, object_id: Any, owner: str) -> dict[str, Any]:
+        if not isinstance(object_id, str) or not object_id.strip():
+            raise AgentError("INVALID_REQUEST", "object ID must be a non-empty string")
         record = self._objects[collection].get(object_id)
         if record is None or record.get("owner", "local") != owner:
             raise AgentError("NOT_FOUND", f"object not found: {object_id}")
