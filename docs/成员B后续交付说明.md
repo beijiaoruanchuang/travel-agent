@@ -15,13 +15,16 @@
 - 22 项独立验收：`memory/acceptance.py` 输出接口结果，覆盖上述要求与纠正/撤销/遗忘/异步版本/隐私投影；当前结果保存在 `test-fixtures/memory-acceptance-22.json`。
 - `feedback` 独立命令：只记录用户实际看到/选择的动作；拒绝/替换必须带 `presentedIds`；默认只影响当前作品，跨作品规则需要 `explicit=true`，不自动启用长期 Hypothesis。
 - 可选服务端持久化：`AgentService(storage_path=...)` 写成功前原子落盘，失败回滚并报 `PERSISTENCE_FAILED`；损坏文件 fail-closed；重启后纠正、Job、Feedback 与幂等回执仍在。
-- 可选硅基流动推理适配器：`memory/inference.py` 提供文本、图文 `image_url` 与语音转写 multipart 适配；必须显式 `allow_cloud=True`，拒绝本地图片路径，不静默切换供应商；模型输出仍只作为候选交给 `reconstruct` 校验。当前环境无 API Key/OCR 引擎，只用离线 mock 验证请求结构、授权与失败行为。
+- 可选硅基流动推理适配器：`memory/inference.py` 提供文本、图文 `image_url` 与语音转写 multipart 适配；必须显式 `allow_cloud=True`，拒绝本地图片路径，不静默切换供应商；模型输出仍只作为候选交给 `reconstruct` 校验。当前环境无 `SILICONFLOW_API_KEY`，云端只用离线 mock 验证请求结构、授权与失败行为。
+- 可选本地引擎（无需云端 Key）：已在本机下载并实测 `RapidOcr` 中文 OCR（合成截图 → 真实 OCR → `reconstruct` 全链路）、`FFmpegMedia` 音视频音频/代表帧提取、`VoskSpeech` 本地转写链路（公开样例音频，非中文准确率评测）。工具/模型放在本地 `.tools/`（已 exclude，不提交）；`TesseractOcr` 与 `VoskSpeech` 缺引擎/模型时明确报错。
 
 ## 2. 交付物
 
 | 文件 | 内容 |
 |---|---|
-| [memory/ocr.py](../memory/ocr.py) | OCR 后处理：规范化、分块坐标还原、重叠行合并、行组 |
+| [memory/ocr.py](../memory/ocr.py) | OCR 后处理（规范化、分块坐标还原、重叠行合并、行组）与可选本地引擎 `RapidOcr`/`TesseractOcr` |
+| [memory/media.py](../memory/media.py) | 可选本机 ffmpeg 音频提取与代表帧提取 |
+| [memory/speech.py](../memory/speech.py) | 可选本机 Vosk 离线语音转写（含 Windows 非 ASCII 模型路径缓存） |
 | [memory/extract.py](../memory/extract.py) | 无模型本地草稿提取与来源回指 |
 | [memory/service.py](../memory/service.py) | `reconstruct` 支持 `ocrChunks`/`placeHints`/省略 proposals 的离线草稿；允许 `assetId=null`；重复键改为 `(assetId, place)`；`placeCandidates` 校验与用户纠正；异步入口同样支持 OCR 草稿 |
 | [memory/models.py](../memory/models.py) | Episode 增加可选 `placeCandidates`；其余对象定义保持兼容 |
@@ -30,7 +33,7 @@
 | [test-fixtures/memory-acceptance-22.json](../test-fixtures/memory-acceptance-22.json) | 当前 22 项独立验收接口结果（非官方 v6 夹具） |
 | [contracts/agent-api-v1.md](../contracts/agent-api-v1.md)、[contracts/README.md](../contracts/README.md) | 增量协议、OCR 分块结构、feedback/持久化/推理边界 |
 | [memory/README.md](../memory/README.md) | 当前实现、与 A/C 的边界、仍未完成项 |
-| [tests/test_memory_ocr.py](../tests/test_memory_ocr.py)、[test_memory_extract.py](../tests/test_memory_extract.py)、[test_memory_draft.py](../tests/test_memory_draft.py)、[test_memory_acceptance.py](../tests/test_memory_acceptance.py)、[test_memory_feedback.py](../tests/test_memory_feedback.py)、[test_memory_persistence.py](../tests/test_memory_persistence.py)、[test_memory_inference.py](../tests/test_memory_inference.py) | OCR、提取、接口集成、22 项验收、反馈、持久化与推理适配器回归 |
+| [tests/test_memory_ocr.py](../tests/test_memory_ocr.py)、[test_memory_extract.py](../tests/test_memory_extract.py)、[test_memory_draft.py](../tests/test_memory_draft.py)、[test_memory_acceptance.py](../tests/test_memory_acceptance.py)、[test_memory_feedback.py](../tests/test_memory_feedback.py)、[test_memory_persistence.py](../tests/test_memory_persistence.py)、[test_memory_inference.py](../tests/test_memory_inference.py)、[test_memory_engines.py](../tests/test_memory_engines.py)、[test_memory_speech.py](../tests/test_memory_speech.py) | OCR/提取/接口集成/22 项验收/反馈/持久化/推理适配器/本地 OCR、ffmpeg 与 Vosk 引擎回归 |
 
 ## 3. 接口增量
 
@@ -51,15 +54,15 @@ python -m unittest discover -s tests -p "test_memory*.py" -v
 python -m memory.acceptance
 ```
 
-- B 相关：**85 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、持久化、推理适配器及既有模型/接口回归）。
+- B 相关：**94 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、持久化、推理适配器、本地 RapidOCR/ffmpeg/Vosk 引擎及既有模型/接口回归；无引擎环境对应真实引擎测试自动 skip）。
 - `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON；与提交的 `test-fixtures/memory-acceptance-22.json` 一致。
 - 原有 [tests/test_flow.py](../tests/test_flow.py) 9 项通过。
 - C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过，证明 `AgentMemory` 读取的 `revision`/`get("hypotheses", ...)` 及取消/撤销语义仍兼容。
-- 完整测试套件合并后共 371 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
+- 完整测试套件合并后共 380 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
 
 ## 5. 仍未完成与依赖
 
-1. **真实 OCR 引擎/图像理解/语音转写/模型实机验证**：适配器代码已完成并经离线 mock 测试，但当前环境没有 `SILICONFLOW_API_KEY`、本机 OCR 引擎或 ffmpeg，未做真实云端调用与真机识别结果验证；链接正文抓取按产品首版约定仍不做，只收书签与用户分享的文字/截图。
+1. **真实 OCR/图像理解/语音转写/模型实机验证**：本机已下载并验证 RapidOCR 中文 OCR（合成截图→`reconstruct`）、ffmpeg 音视频提取与 Vosk 本地转写链路；云端硅基流动适配器因没有 `SILICONFLOW_API_KEY` 未做真实云端调用，中文转写准确率未用中文语音集评估；链接正文抓取按产品首版约定仍不做，只收书签与用户分享的文字/截图。
 2. **官方 22 项夹具** `docs/途拾记-v6-验收样例.json` 仍不在任何分支；本轮 22 项是 B 自建独立合成验收，结果保存在 `test-fixtures/memory-acceptance-22.json`，不冒充官方结果。
 3. **Android ↔ B 传输**：B 已提供 `storage_path` 持久化与重启恢复回归；main 的 A 尚无 B 桥接。`develop` 的 `routes/app_api.py` 仍构造无持久化 `AgentService()`，合并后需 A 传入私有 `storage_path` 并完成真机联调；Android SQLite 与 Python 服务单一事实写入边界仍需 A/B 共同确认。
 4. **分店定位**：`placeCandidates` 只是未定位候选；具体分店地址/坐标/选择依赖 C 的地点数据与地图授权。

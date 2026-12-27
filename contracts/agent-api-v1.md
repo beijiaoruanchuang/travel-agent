@@ -104,7 +104,14 @@
 - `SILICONFLOW_API_KEY` 由服务端环境或构造参数提供，不写入仓库、日志或异常；无密钥构造即 `MISSING_API_KEY`。
 - 每次 `chat`/`analyze_images`/`transcribe` 必须显式 `allow_cloud=True`；图片只接受 `data:image/...;base64` 或 `https://` 引用，拒绝本地路径；不存在静默供应商回退。
 - 模型返回的 JSON 只是候选，宿主仍须以 `proposals` 交给 `reconstruct`，由程序校验来源、事实类型与版本后再写候选记忆。
-- 当前环境没有密钥/OCR 引擎，真实云端调用未验证；离线测试使用注入 transport 校验请求结构、授权与错误。
+- 当前环境没有 `SILICONFLOW_API_KEY`，真实云端调用未验证；离线测试使用注入 transport 校验请求结构、授权与错误。
+
+### 可选本地引擎（无需云端 Key）
+
+- `memory/ocr.py`：`RapidOcr`（RapidOCR/ONNXRuntime，中文，可选本地依赖）与 `TesseractOcr`（本机 Tesseract + 语言包）。输入是宿主明确选择的图片字节，输出 `ocrChunks` 交给 `reconstruct`；缺引擎/语言包分别报 `OCR_ENGINE_MISSING`/`OCR_LANG_MISSING`，不联网、不静默换引擎。本地已下载 RapidOCR 并用合成中文截图验证真实识别结果。
+- `memory/media.py`：`FFmpegMedia` 用本机 ffmpeg 从选定媒体字节提取 16 kHz 单声道 WAV 或代表帧（带近似时间码）；缺 ffmpeg 报 `FFMPEG_MISSING`。本地已下载 ffmpeg 并用合成音视频验证。
+- `memory/speech.py`：`VoskSpeech` 用本机 Vosk + 中文小模型转写 WAV/ffmpeg 提取的音频；缺引擎/模型报 `SPEECH_ENGINE_MISSING`/`SPEECH_MODEL_MISSING`，不把未处理音轨写成引语。
+- 这些工具/模型放在仓库外的本地目录（开发机 `.tools/`，已被本地 exclude，不提交）；可用 `TESSERACT_CMD`、`FFMPEG_CMD`、`VOSK_MODEL_PATH` 指定安装位置。CI/无引擎环境的相关真实引擎测试会自动 skip，边界失败测试仍执行。
 
 ## 4. 样例与测试
 
@@ -115,7 +122,7 @@
 
 ## 5. 明确未接入（当前边界）
 
-- 真实 OCR 引擎、图像理解、语音转写、语言模型实机调用尚未验证：适配器代码在 `memory/inference.py`，但没有密钥/引擎时不会发请求，离线 mock 测试通过；链接正文抓取按产品首版约定仍不做。
+- 硅基流动云端识别/转写/语言模型实机调用尚未验证（无 `SILICONFLOW_API_KEY`）：适配器代码在 `memory/inference.py`，离线 mock 测试通过；本地 RapidOCR 中文 OCR 与 ffmpeg 音视频提取已真实运行验证；链接正文抓取按产品首版约定仍不做。
 - Android 收件箱/持久化/系统分享（成员 A）；main 已有 A 的原生收件箱与 C 的路线适配；`develop` 的 `routes/app_api.py` 有 B 桥接但仍使用无持久化的 `AgentService()`；Android 与服务端 B 的同一实例/重启恢复仍需 A 接入 `storage_path`。
 - 地点/玩法数据、真实路程、排队/预算重排与行程写入（成员 C）；`suggest`/`revisePlan` 的 route/budget 为 unknown，adopt 不写 Trip；调用方应走 C 的 RouteAgent/TripCommands 适配入口。
 - Zine/攻略正式排版、渲染与导出（成员 C）；`compose` 仅占位页。

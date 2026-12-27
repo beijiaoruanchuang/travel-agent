@@ -17,7 +17,7 @@
 
 - Python 3.12，无第三方依赖。根目录运行 `python -m unittest discover -s tests -v`。
 - Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
-- 当前 Android 读取本地合成样例，并提供本机收件箱、行程编辑与作品预览；Python 侧提供 B 的证据引用检查、数据模型与 9 个内存 Agent 接口及 `feedback`（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）、OCR 后处理与无模型离线草稿提取、可选私有 JSON 持久化与显式授权的硅基流动适配器、独立 22 项验收，以及 C 的路线/地点体验模块和 D 的私有分镜函数。尚未接通同一 APK 与 Python 服务的传输、真实模型实机验证、地图授权或正式排版渲染；`compose` 仅占位页、导出未连接。详见 [memory/README.md](memory/README.md)、[Agent API](contracts/agent-api-v1.md) 与 [B 后续交付说明](docs/成员B后续交付说明.md)。
+- 当前 Android 读取本地合成样例，并提供本机收件箱、行程编辑与作品预览；Python 侧提供 B 的证据引用检查、数据模型与 9 个内存 Agent 接口及 `feedback`（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）、OCR 后处理与无模型离线草稿提取、可选私有 JSON 持久化、显式授权的硅基流动适配器及可选本地 RapidOCR/ffmpeg/Vosk 引擎（本地引擎已用合成/公开样例实测）、独立 22 项验收，以及 C 的路线/地点体验模块和 D 的私有分镜函数。尚未接通同一 APK 与 Python 服务的传输、真实云端模型实机验证、地图授权或正式排版渲染；`compose` 仅占位页、导出未连接。详见 [memory/README.md](memory/README.md)、[Agent API](contracts/agent-api-v1.md) 与 [B 后续交付说明](docs/成员B后续交付说明.md)。
 
 ## 阅读顺序
 
