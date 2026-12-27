@@ -254,3 +254,13 @@ feature/route-creative，基于 fc2c18a。本轮联调方式如下。
 - routes/multiday_agent.py 新增 finishDay，沿用版本和操作 ID，传 date、anchor（当日终点 ID）、arrival、visited（本人报告的计划站 ID 列表，可空）、spentFen、可选 readyAt（次日最早可出发时间）。提交后用最新 tripRevision 重新 suggest、确认采纳。原计划前缀和实际事件分存，跳过的必去站若无后续日期候选会阻断。已走天数不参与新优化，剩余预算扣除实际支出。锁定班次错过且无替代时保留事实，待宿主补票务数据。当前按日结算，尚不支持多日中途逐站续排。
 - routes/experience_sources.json 增加 12 处，来源为西城区政府[名录第三页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv3.html)和[第四页](https://www.bjxch.gov.cn/xcsj/sjx/sjyl/pnidpv32pnpagenumpv4.html)。2026-12-26 按索引精确匹配可用 19 处、20 项玩法。未实勘，开放与收费须另核。python -m routes.web_evidence --probe 同页复用一次请求，名录按行核对。已用网页工具核对两页，自动探测用模拟响应测试，未实测所有来源可达性。
 - python -m unittest discover -s tests -v 通过 265/265，含本轮 8 项。临时 origin/main 9505f69 叠加从 283363d 至本轮的 C 路线与测试通过 305/305。未改 A/B/D，未推送，无后台任务。下一步接入 A 的授权收藏与在站入口、B 的真实历史素材实例，实测高德同店命中和跨日班次变更。
+
+## 第三十五轮 · 多日拖动与按日优化 · bfdeed4
+
+feature/route-creative 的 [C 端联调与复测说明](C-day-edits.md)。支持日内排序、跨日移站、保留选点的省时与少走路优化、失败保留原方案、按日查看时间费用及风险差异。合成测试中省时方案早到 40 分钟，多走 390 米，多花 6 元。另测预约迟到 55 分钟时拒绝改动。
+
+python -m unittest discover -s tests -v 本地 274/274（含已有未提交桥接测试），origin/main 9505f69 临时副本叠加 C 路线和测试 311/311。多日 CLI 临时库验证省时、日期不可用和确认写入。未推送、无后台任务。未改已有桥接文件及客户端。当前进程没有 AMAP_WEB_KEY，未跑高德及 Android 实测。下一步由 A 接入拖动预览并联调真实地图，C 继续完善多日站间进度与中断恢复。本文件已有独立联调记录，保留在工作区。
+
+## 第三十六轮 · 交互地图与逐站恢复
+
+feature/route-creative 基于 bfdeed4。[界面、命令及接口](C-interactive-map.md)。沿用已有 desktop_bridge 和测试，新增 routes/map_ui、export_map、day_progress。Python 本地全量 283/283，临时 origin/main 9505f69 叠加 C 路线与测试 323/323。浏览器实测 390×844 和 1160×740，鼠标和模拟触控换序、侧栏拖动、平移、全程、选点、撤销和单文件导出通过。宿主机本地服务 http://127.0.0.1:8787/map 启动时 PID 33452，五个资源 HTTP 200，后续先查 /health 避免重复启动。输出 ../../outputs/途拾记-交互路线地图.html，预览 ../route-map-mobile.jpg 与 ../route-map-desktop.jpg。当前环境未检测到 AMAP_WEB_KEY，真实高德地图与 Android 客户端内嵌待联调。未修改 A/B/D，未推送。
