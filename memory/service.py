@@ -25,6 +25,8 @@ import copy
 from functools import wraps
 from threading import RLock
 import json
+import os
+from pathlib import Path
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
@@ -37,6 +39,9 @@ from .models import (
     EPISODE_STATUSES,
     EVIDENCE_KINDS,
     EVIDENCE_STANCES,
+    FEEDBACK_ACTIONS,
+    FEEDBACK_SCOPES,
+    FEEDBACK_TARGETS,
     HYPOTHESIS_STATUSES,
     INTENT_STATUSES,
     LOCATION_PRECISIONS,
@@ -165,6 +170,12 @@ class AgentService:
     storage_limit_bytes:
         Optional fake storage budget.  A capture that would exceed it fails
         with ``STORAGE_FULL`` and writes nothing.
+    storage_path:
+        Optional private JSON file for host-side persistence.  When set,
+        every successful write is saved atomically before it is reported;
+        a save failure rolls the command back and raises ``PERSISTENCE_FAILED``.
+        Read-only proposals are not persisted and must be recomputed after a
+        restart.  A corrupt file fails closed instead of being overwritten.
     """
 
     def __init__(
@@ -172,15 +183,21 @@ class AgentService:
         *,
         clock: Callable[[], str] | None = None,
         storage_limit_bytes: int | None = None,
+        storage_path: str | Path | None = None,
     ):
         if storage_limit_bytes is not None and (
             type(storage_limit_bytes) is not int or storage_limit_bytes < 0
         ):
             raise ValueError("storage_limit_bytes must be a nonnegative integer")
+        if storage_path is not None and (
+            not isinstance(storage_path, (str, Path)) or not str(storage_path).strip()
+        ):
+            raise ValueError("storage_path must be a non-empty path or null")
         self._clock = clock or (
             lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
         )
         self._storage_limit_bytes = storage_limit_bytes
+        self._storage_path = str(storage_path) if storage_path is not None else None
         self._lock = RLock()
         self._revision = 0
         self._objects: dict[str, dict[str, dict[str, Any]]] = {
@@ -190,6 +207,7 @@ class AgentService:
         self._proposals: dict[str, dict[str, Any]] = {}
         self._operations: dict[str, dict[str, Any]] = {}
         self._counters: dict[str, int] = defaultdict(int)
+        self._load_state()
         self._handlers = {
             "capture": self._capture,
             "reconstruct": self._reconstruct,
@@ -199,6 +217,7 @@ class AgentService:
             "undo": self._undo,
             "learn": self._learn,
             "forget": self._forget,
+            "feedback": self._feedback,
             "compose": self._compose,
             "applyAsync": self._apply_async,
         }
@@ -238,6 +257,9 @@ class AgentService:
         snapshot = self._snapshot()
         before_objects = copy.deepcopy(self._objects)
         before_jobs = copy.deepcopy(self._jobs)
+        before_operations = (
+            copy.deepcopy(self._operations) if self._storage_path else None
+        )
         try:
             outcome = self._handlers[command](payload)
         except BaseException:
@@ -279,6 +301,16 @@ class AgentService:
             "revisionAfter": self._revision,
             "undone": False,
         }
+        if command not in _READ_ONLY_COMMANDS and self._storage_path:
+            try:
+                self._persist()
+            except Exception as exc:
+                self._restore(snapshot)
+                self._operations = before_operations or {}
+                raise AgentError(
+                    "PERSISTENCE_FAILED",
+                    "state was not saved; the command was rolled back",
+                ) from exc
         return result
 
     def apply_async_result(self, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -2811,6 +2843,112 @@ class AgentService:
         }
 
     # ------------------------------------------------------------------
+    # Command: feedback
+    # ------------------------------------------------------------------
+    def _feedback(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Record only what the user was actually shown or chose.
+
+        Feedback is scoped to the current work by default.  Cross-work rules
+        need an explicit user directive; no long-term Hypothesis is enabled
+        merely because a work was edited.
+        """
+        self._require_base(payload)
+        owner = self._owner(payload)
+        target_type = payload.get("targetType")
+        if target_type not in FEEDBACK_TARGETS:
+            raise AgentError("INVALID_REQUEST", f"unsupported targetType: {target_type}")
+        target_id = payload.get("targetId")
+        if not isinstance(target_id, str) or not target_id:
+            raise AgentError("INVALID_REQUEST", "targetId is required")
+        if target_type == "recommendation":
+            # Recommendation targets are opaque IDs from the host; they are
+            # still required to exist in the owner's current view when they
+            # are Work/Episode/Claim/Hypothesis references.
+            target_record = None
+        else:
+            target_record = self._get(_TARGET_COLLECTIONS[target_type], target_id, owner)
+        action = payload.get("action")
+        if action not in FEEDBACK_ACTIONS:
+            raise AgentError("INVALID_REQUEST", f"unsupported action: {action}")
+        reason = payload.get("reason", "")
+        if not isinstance(reason, str):
+            raise AgentError("INVALID_REQUEST", "reason must be a string")
+        presented_ids = payload.get("presentedIds") or []
+        if not isinstance(presented_ids, list) or not all(
+            isinstance(item, str) for item in presented_ids
+        ):
+            raise AgentError("INVALID_REQUEST", "presentedIds must be a list of ids")
+        if action in ("reject", "replace") and not presented_ids:
+            raise AgentError(
+                "MISSING_PRESENTED_IDS",
+                "只能拒绝/替换已被展示过的候选；presentedIds 不能为空",
+            )
+        before = payload.get("before")
+        after = payload.get("after")
+        for value in (before, after):
+            if isinstance(value, str) and presented_ids and value not in presented_ids:
+                raise AgentError(
+                    "NOT_PRESENTED",
+                    f"candidate was not presented to the user: {value}",
+                    {"value": value},
+                )
+        scope = payload.get("scope", "current_work")
+        if scope not in FEEDBACK_SCOPES:
+            raise AgentError("INVALID_SCOPE", f"unsupported scope: {scope}")
+        explicit = payload.get("explicit", False)
+        if type(explicit) is not bool:
+            raise AgentError("INVALID_REQUEST", "explicit must be a boolean")
+        if scope == "global" and not explicit:
+            raise AgentError(
+                "EXPLICIT_REQUIRED",
+                "跨作品规则需要用户明确说“以后都这样”",
+            )
+        revision = self._bump()
+        feedback_id = self._next_id("feedback")
+        feedback = {
+            "feedbackId": feedback_id,
+            "owner": owner,
+            "targetType": target_type,
+            "targetId": target_id,
+            "action": action,
+            "reason": reason,
+            "before": copy.deepcopy(before),
+            "after": copy.deepcopy(after),
+            "presentedIds": list(dict.fromkeys(presented_ids)),
+            "scope": scope,
+            "operationId": payload["operationId"],
+            "undone": False,
+            "revision": revision,
+        }
+        if target_record is not None and "revision" in target_record:
+            feedback["targetRevision"] = target_record["revision"]
+        self._objects["feedbacks"][feedback_id] = feedback
+        unknowns: list[dict[str, Any]] = []
+        if scope == "current_work":
+            unknowns.append(
+                {
+                    "type": "feedback",
+                    "id": feedback_id,
+                    "field": "scope",
+                    "reason": "仅影响当前作品，不形成长期偏好",
+                }
+            )
+        elif scope == "candidate_understanding":
+            unknowns.append(
+                {
+                    "type": "feedback",
+                    "id": feedback_id,
+                    "field": "scope",
+                    "reason": "仅为候选理解依据，需用户再次确认后才能启用",
+                }
+            )
+        return {
+            "data": {"feedback": copy.deepcopy(feedback)},
+            "unknowns": unknowns,
+            "nextActions": ["learn"] if scope == "global" else [],
+        }
+
+    # ------------------------------------------------------------------
     # Command: compose
     # ------------------------------------------------------------------
     def _compose(self, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -3003,6 +3141,91 @@ class AgentService:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+    def _state_payload(self) -> dict[str, Any]:
+        return {
+            "schema": 1,
+            "revision": self._revision,
+            "objects": self._objects,
+            "jobs": self._jobs,
+            "proposals": self._proposals,
+            "operations": self._operations,
+            "counters": dict(self._counters),
+        }
+
+    def _load_state(self) -> None:
+        if not self._storage_path:
+            return
+        path = Path(self._storage_path)
+        if not path.exists():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"cannot read persisted memory state: {exc}") from exc
+        if not isinstance(data, dict) or data.get("schema") != 1:
+            raise ValueError("invalid persisted memory state schema")
+        revision = data.get("revision")
+        objects = data.get("objects")
+        jobs = data.get("jobs")
+        proposals = data.get("proposals")
+        operations = data.get("operations")
+        counters = data.get("counters", {})
+        if type(revision) is not int or revision < 0:
+            raise ValueError("invalid persisted revision")
+        if not isinstance(objects, dict) or any(
+            name not in objects or not isinstance(objects[name], dict)
+            for name in _OBJECT_TYPES
+        ):
+            raise ValueError("invalid persisted object collections")
+        if any(not isinstance(collection, dict) for collection in objects.values()):
+            raise ValueError("invalid persisted object collection")
+        if not isinstance(jobs, dict) or not isinstance(proposals, dict) or not isinstance(operations, dict):
+            raise ValueError("invalid persisted runtime collections")
+        if not isinstance(counters, dict) or any(
+            not isinstance(key, str) or type(value) is not int or value < 0
+            for key, value in counters.items()
+        ):
+            raise ValueError("invalid persisted counters")
+        self._revision = revision
+        self._objects = {
+            name: copy.deepcopy(objects.get(name, {})) for name in _OBJECT_TYPES
+        }
+        for name in _OBJECT_TYPES:
+            if any(
+                not isinstance(object_id, str) or not isinstance(record, dict)
+                for object_id, record in self._objects[name].items()
+            ):
+                raise ValueError(f"invalid persisted records in {name}")
+        self._jobs = copy.deepcopy(jobs)
+        self._proposals = copy.deepcopy(proposals)
+        self._operations = copy.deepcopy(operations)
+        self._counters = defaultdict(int, {key: int(value) for key, value in counters.items()})
+
+    def _persist(self) -> None:
+        if not self._storage_path:
+            return
+        path = Path(self._storage_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            with temporary.open("w", encoding="utf-8") as handle:
+                json.dump(
+                    self._state_payload(),
+                    handle,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        except Exception:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
     def _now(self) -> str:
         return str(self._clock())
 

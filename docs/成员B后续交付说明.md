@@ -12,7 +12,10 @@
 - 无 GPS、无文字：不猜店名，保留待处理素材并列入未确定项；截图/票据保存时间不作为出行时间，照片拍摄时间可作候选时间并以 metadata 回指。
 - 重复照片、同名地点：同一 `(assetId, place)` 折叠；同一截图多个不同地点不误折叠；同名分店保留 `placeCandidates` 未定位候选。
 - 纯文字经历：`assetId` 可为 `null`，仍可确认到访、进入公开投影（仅 place/tip）和快照。
-- 22 项独立验收：`memory/acceptance.py` 输出接口结果，覆盖上述要求与纠正/撤销/遗忘/异步版本/隐私投影。
+- 22 项独立验收：`memory/acceptance.py` 输出接口结果，覆盖上述要求与纠正/撤销/遗忘/异步版本/隐私投影；当前结果保存在 `test-fixtures/memory-acceptance-22.json`。
+- `feedback` 独立命令：只记录用户实际看到/选择的动作；拒绝/替换必须带 `presentedIds`；默认只影响当前作品，跨作品规则需要 `explicit=true`，不自动启用长期 Hypothesis。
+- 可选服务端持久化：`AgentService(storage_path=...)` 写成功前原子落盘，失败回滚并报 `PERSISTENCE_FAILED`；损坏文件 fail-closed；重启后纠正、Job、Feedback 与幂等回执仍在。
+- 可选硅基流动推理适配器：`memory/inference.py` 提供文本、图文 `image_url` 与语音转写 multipart 适配；必须显式 `allow_cloud=True`，拒绝本地图片路径，不静默切换供应商；模型输出仍只作为候选交给 `reconstruct` 校验。当前环境无 API Key/OCR 引擎，只用离线 mock 验证请求结构、授权与失败行为。
 
 ## 2. 交付物
 
@@ -23,9 +26,11 @@
 | [memory/service.py](../memory/service.py) | `reconstruct` 支持 `ocrChunks`/`placeHints`/省略 proposals 的离线草稿；允许 `assetId=null`；重复键改为 `(assetId, place)`；`placeCandidates` 校验与用户纠正；异步入口同样支持 OCR 草稿 |
 | [memory/models.py](../memory/models.py) | Episode 增加可选 `placeCandidates`；其余对象定义保持兼容 |
 | [memory/acceptance.py](../memory/acceptance.py) | 22 项 B 独立验收与 CLI 输出 |
-| [contracts/agent-api-v1.md](../contracts/agent-api-v1.md)、[contracts/README.md](../contracts/README.md) | 增量协议、OCR 分块结构、命令与未接入边界 |
+| [memory/inference.py](../memory/inference.py) | 可选硅基流动文本/图文/语音适配器（显式授权、可注入离线 transport） |
+| [test-fixtures/memory-acceptance-22.json](../test-fixtures/memory-acceptance-22.json) | 当前 22 项独立验收接口结果（非官方 v6 夹具） |
+| [contracts/agent-api-v1.md](../contracts/agent-api-v1.md)、[contracts/README.md](../contracts/README.md) | 增量协议、OCR 分块结构、feedback/持久化/推理边界 |
 | [memory/README.md](../memory/README.md) | 当前实现、与 A/C 的边界、仍未完成项 |
-| [tests/test_memory_ocr.py](../tests/test_memory_ocr.py)、[test_memory_extract.py](../tests/test_memory_extract.py)、[test_memory_draft.py](../tests/test_memory_draft.py)、[test_memory_acceptance.py](../tests/test_memory_acceptance.py) | OCR、提取、接口集成与 22 项验收回归 |
+| [tests/test_memory_ocr.py](../tests/test_memory_ocr.py)、[test_memory_extract.py](../tests/test_memory_extract.py)、[test_memory_draft.py](../tests/test_memory_draft.py)、[test_memory_acceptance.py](../tests/test_memory_acceptance.py)、[test_memory_feedback.py](../tests/test_memory_feedback.py)、[test_memory_persistence.py](../tests/test_memory_persistence.py)、[test_memory_inference.py](../tests/test_memory_inference.py) | OCR、提取、接口集成、22 项验收、反馈、持久化与推理适配器回归 |
 
 ## 3. 接口增量
 
@@ -35,6 +40,9 @@
 - 纯文字 `Episode.assetId` 可为 `null`；既有 `visits`、`creative.guide`、`video.storyboard` 已支持（`video.storyboard` 跳过无图项）。
 - 重复照片折叠键从 `assetId` 改为 `(assetId, place)`：同一截图可支撑多个不同地点，同一照片同一地点仍折叠。
 - `apply_async_result` 同样接受 `ocrChunks`/`placeHints`，版本过期仍丢弃。
+- 新增可选 `feedback` 命令（增量，不改九个既有命令）：输入 `targetType/targetId/action/presentedIds/before/after/reason/scope/explicit`，输出 Feedback 记录与新版本；`reject/replace` 缺 `presentedIds` 返回 `MISSING_PRESENTED_IDS`，未展示候选返回 `NOT_PRESENTED`，`scope=global` 需 `explicit=true`；可被 `undo` 撤销。
+- `AgentService(..., storage_path=PATH)` 为可选构造参数：写命令成功前原子写入私有 JSON，落盘失败回滚并抛 `PERSISTENCE_FAILED`；只读 `suggest/revisePlan` 提案不持久化。
+- `memory/inference.py` 为独立适配器，不自动被 `AgentService` 调用；宿主显式授权后调用 `analyze_images`/`transcribe`/`chat`，再将模型 JSON 作为 `proposals` 交给 `reconstruct` 校验。
 
 ## 4. 验证结果
 
@@ -43,17 +51,16 @@ python -m unittest discover -s tests -p "test_memory*.py" -v
 python -m memory.acceptance
 ```
 
-- B 相关：**67 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收及既有模型/接口回归）。
-- `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON。
+- B 相关：**85 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、持久化、推理适配器及既有模型/接口回归）。
+- `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON；与提交的 `test-fixtures/memory-acceptance-22.json` 一致。
 - 原有 [tests/test_flow.py](../tests/test_flow.py) 9 项通过。
 - C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过，证明 `AgentMemory` 读取的 `revision`/`get("hypotheses", ...)` 及取消/撤销语义仍兼容。
-- 完整测试套件合并后共 353 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
+- 完整测试套件合并后共 371 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
 
 ## 5. 仍未完成与依赖
 
-1. **真实 OCR 引擎/图像理解/语音转写/链接正文抓取/模型推理**仍未接入；当前只做 OCR 结果后处理和规则草稿。`develop` 中 A 的桥接使用同一内存 B 服务，真实端侧 OCR/上传链路仍需 A/B 共同定义。
-2. **官方 22 项夹具** `docs/途拾记-v6-验收样例.json` 仍缺失；本轮 22 项为 B 自建独立合成验收，已在文档中明确区分，不冒充官方结果。
-3. **Android ↔ B 同一实例与重启恢复**：main 的 A 尚无桥接；`develop` 的 `routes/app_api.py` 使用内存 B 实例，重启回到样例，B 侧持久化未在本轮新增。
+1. **真实 OCR 引擎/图像理解/语音转写/模型实机验证**：适配器代码已完成并经离线 mock 测试，但当前环境没有 `SILICONFLOW_API_KEY`、本机 OCR 引擎或 ffmpeg，未做真实云端调用与真机识别结果验证；链接正文抓取按产品首版约定仍不做，只收书签与用户分享的文字/截图。
+2. **官方 22 项夹具** `docs/途拾记-v6-验收样例.json` 仍不在任何分支；本轮 22 项是 B 自建独立合成验收，结果保存在 `test-fixtures/memory-acceptance-22.json`，不冒充官方结果。
+3. **Android ↔ B 传输**：B 已提供 `storage_path` 持久化与重启恢复回归；main 的 A 尚无 B 桥接。`develop` 的 `routes/app_api.py` 仍构造无持久化 `AgentService()`，合并后需 A 传入私有 `storage_path` 并完成真机联调；Android SQLite 与 Python 服务单一事实写入边界仍需 A/B 共同确认。
 4. **分店定位**：`placeCandidates` 只是未定位候选；具体分店地址/坐标/选择依赖 C 的地点数据与地图授权。
 5. **路线约束**：继续由 C 的 `RouteAgent`/`TripCommands` 适配；B 裸调 `suggest`/`revisePlan` 仍返回 route/budget `unknown`、不写 Trip，避免重复实现 C 的路线算法。
-6. **`feedback` 命令**：Feedback 对象定义保留，但尚无独立写入命令；待与 A/C 对齐作品/推荐的展示候选范围后补，避免把未展示素材当成拒绝。

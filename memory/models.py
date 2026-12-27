@@ -268,6 +268,7 @@ class Feedback(TypedDict):
     scope: str
     operationId: str
     undone: bool
+    targetRevision: NotRequired[int]
     revision: int
 
 

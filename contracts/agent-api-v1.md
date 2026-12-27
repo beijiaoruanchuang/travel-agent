@@ -46,7 +46,7 @@
 
 失败时抛出 `memory.AgentError`，`error.code` 为稳定错误码（如 `STORAGE_FULL`、`SOURCE_NOT_IN_INPUT`、`MISSING_EVIDENCE`、`UNSUPPORTED_FACT`、`SHARE_REQUIRES_VISIT`、`LOCKED_STOP`、`UNDO_CONFLICT`）。异步旧结果不是异常：`applyAsync` 返回 `accepted=false, reason="stale"` 并丢弃。
 
-## 3. 九个命令
+## 3. 命令（九个基础命令 + feedback 增量）
 
 | 命令 | 输入要点 | 输出要点 | 失败/降级 |
 |---|---|---|---|
@@ -59,6 +59,7 @@
 | `learn` | 明确陈述、至少一个 source/evidence/claim/feedback 依据、scope、用途/同行范围/有效期、explicit/confirmed | Hypothesis（默认 candidate，明确确认才 enabled）与未确定项 | 无依据 `MISSING_BASIS`；隐式行为不能启用长期偏好；已被否认的同一陈述不会被隐式重扫写回 |
 | `forget` | targetType/targetId（source/asset/episode/claim/intent/hypothesis/work）、`purge` | 遗忘结果、级联受影响的 claim/hypothesis/Work/episode、取消的 Job、说明 | 删除 Source/Asset 时移除派生 Evidence/索引、取消未处理 Job、重算 Claim 并停用依赖理解；`purge=false` 保留拒绝记录，`purge=true` 清除目标记录；已导出独立文件无法远程收回，明确提示 |
 | `compose` | tripId、audience、format（zine/guide）、episodeIds 可空、locks、可选 export | 可编辑 Work 草稿、被排除项、导出状态 | 非 private 只取 visited+share 且绝不包含 privateNote；无确认到访 `NO_CONFIRMED_CONTENT`；版面是第 1 周占位，正式 Zine/攻略版式由 C 适配；`export=true` 返回 `not_connected` 而非假报成功 |
+| `feedback`（增量） | targetType/targetId、action（replace/keep/reject/export/edit/remove）、presentedIds、可选 before/after/reason/scope/explicit | Feedback 记录与新版本；默认只影响当前作品 | `reject/replace` 必须有 `presentedIds`，否则 `MISSING_PRESENTED_IDS`；候选未展示过返回 `NOT_PRESENTED`；`scope=global` 需 `explicit=true`，否则 `EXPLICIT_REQUIRED`；不自动启用长期 Hypothesis |
 
 补充：`reconstruct` 的 `intents` 是可选增量字段，用于把用户原句/愿望落为 `Intent`（要求来源或证据）；`applyAsync` 为内部异步接缝，不列为公开第九命令之外的业务命令。`ocrChunks` 结构见下节，`placeHints` 为 `{place: [同名分支候选...]}`，只作为未定位候选，不自动选分支。
 
@@ -87,17 +88,35 @@
 
 这条规则保证“旧模型迟到结果不能覆盖用户新纠正”。
 
+### 可选持久化
+
+`AgentService(..., storage_path=PATH)` 是宿主可选的私有 JSON 持久化：
+
+- 写命令在校验、写入和生成响应后、返回前原子落盘（同目录临时文件 + `os.replace`）；落盘失败会回滚内存状态并返回 `PERSISTENCE_FAILED`，不假报保存成功。
+- 重启加载同一路径后，revision、对象、Job、Feedback、操作回执与撤销记录保留；重复 `operationId` 仍返回首次结果。
+- `suggest`/`revisePlan` 只读提案不持久化，重启后需重新生成；JSON 文件应由宿主放在私有目录，不提交仓库，也不存 API Key。
+- 文件损坏或 schema 不符时构造失败（fail-closed），不会覆盖原文件。
+
+### 可选推理适配器
+
+`memory/inference.py` 提供硅基流动适配器（独立于 `AgentService`，不自动调用）：
+
+- `SILICONFLOW_API_KEY` 由服务端环境或构造参数提供，不写入仓库、日志或异常；无密钥构造即 `MISSING_API_KEY`。
+- 每次 `chat`/`analyze_images`/`transcribe` 必须显式 `allow_cloud=True`；图片只接受 `data:image/...;base64` 或 `https://` 引用，拒绝本地路径；不存在静默供应商回退。
+- 模型返回的 JSON 只是候选，宿主仍须以 `proposals` 交给 `reconstruct`，由程序校验来源、事实类型与版本后再写候选记忆。
+- 当前环境没有密钥/OCR 引擎，真实云端调用未验证；离线测试使用注入 transport 校验请求结构、授权与错误。
+
 ## 4. 样例与测试
 
 - 合成命令样例：[test-fixtures/agent-week1.json](../test-fixtures/agent-week1.json)（capture → reconstruct → correct → learn → compose）。
 - 原有样例：[test-fixtures/trip.json](../test-fixtures/trip.json) 未改。
-- 运行：仓库根 `python -m unittest discover -s tests -v`；独立 22 项 B 验收输出 `python -m memory.acceptance`（JSON）。
-- 实现：`memory/models.py`（对象定义）、`memory/service.py`（假接口）、`memory/ocr.py`（OCR 后处理）、`memory/extract.py`（离线草稿提取）、`memory/acceptance.py`（22 项独立验收）、`memory/__init__.py`（兼容导出与既有 `visits`）。
+- 运行：仓库根 `python -m unittest discover -s tests -v`；独立 22 项 B 验收输出 `python -m memory.acceptance`（JSON），当前结果见 [test-fixtures/memory-acceptance-22.json](../test-fixtures/memory-acceptance-22.json)。
+- 实现：`memory/models.py`（对象定义）、`memory/service.py`（接口与可选持久化）、`memory/ocr.py`（OCR 后处理）、`memory/extract.py`（离线草稿提取）、`memory/inference.py`（可选硅基流动适配器）、`memory/acceptance.py`（22 项独立验收）、`memory/__init__.py`（兼容导出与既有 `visits`）。
 
 ## 5. 明确未接入（当前边界）
 
-- 真实 OCR 引擎、图像理解、语音转写、链接正文抓取、语言模型推理仍未接入；当前仅提供 OCR 结果后处理、公开文本/OCR 的规则提取与模型结果校验接口。
-- Android 收件箱/持久化/系统分享（成员 A）；B 只提供 capture/reconstruct 的内存契约。main 已有 A 的原生收件箱与 C 的路线适配；Android 与服务端 B 进程的同一实例/重启恢复仍未接通。
+- 真实 OCR 引擎、图像理解、语音转写、语言模型实机调用尚未验证：适配器代码在 `memory/inference.py`，但没有密钥/引擎时不会发请求，离线 mock 测试通过；链接正文抓取按产品首版约定仍不做。
+- Android 收件箱/持久化/系统分享（成员 A）；main 已有 A 的原生收件箱与 C 的路线适配；`develop` 的 `routes/app_api.py` 有 B 桥接但仍使用无持久化的 `AgentService()`；Android 与服务端 B 的同一实例/重启恢复仍需 A 接入 `storage_path`。
 - 地点/玩法数据、真实路程、排队/预算重排与行程写入（成员 C）；`suggest`/`revisePlan` 的 route/budget 为 unknown，adopt 不写 Trip；调用方应走 C 的 RouteAgent/TripCommands 适配入口。
 - Zine/攻略正式排版、渲染与导出（成员 C）；`compose` 仅占位页。
-- 产品基线引用的 `docs/途拾记-v6-验收样例.json` 仍未出现在工作区；[memory/acceptance.py](../memory/acceptance.py) 的 22 项是 B 按已写明要求自建的独立合成验收，不冒充缺失的官方 v6 夹具。
+- 产品基线引用的 `docs/途拾记-v6-验收样例.json` 仍不在任何分支；[memory/acceptance.py](../memory/acceptance.py) 的 22 项是 B 按已写明要求自建的独立合成验收，结果在 [memory-acceptance-22.json](../test-fixtures/memory-acceptance-22.json)，不冒充缺失的官方 v6 夹具。
