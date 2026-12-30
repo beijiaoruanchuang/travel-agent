@@ -18,6 +18,7 @@
                 <data android:mimeType="image/*"/>
             </intent-filter>
         </activity>
+        <activity android:name=".ZineActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
     </application>
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
