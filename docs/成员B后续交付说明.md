@@ -56,11 +56,11 @@ python -m unittest discover -s tests -p "test_memory*.py" -v
 python -m memory.acceptance
 ```
 
-- B 相关：**100 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、创作小刊桥接、持久化、推理适配器、本地 RapidOCR/ffmpeg/Vosk 引擎及既有模型/接口回归；无引擎环境对应真实引擎测试自动 skip）。
+- B 相关：**101 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、创作小刊桥接、持久化、推理适配器、本地 RapidOCR/ffmpeg/Vosk 引擎及既有模型/接口回归；无引擎环境对应真实引擎测试自动 skip）。
 - `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON；与提交的 `test-fixtures/memory-acceptance-22.json` 一致。
 - 原有 [tests/test_flow.py](../tests/test_flow.py) 9 项通过。
 - C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过，证明 `AgentMemory` 读取的 `revision`/`get("hypotheses", ...)` 及取消/撤销语义仍兼容。
-- 完整测试套件合并后共 386 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
+- 完整测试套件合并后共 387 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
 
 ## 5. 仍未完成与依赖
 

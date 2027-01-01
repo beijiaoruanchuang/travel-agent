@@ -362,6 +362,74 @@ class LocalDraftIntegrationTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "SOURCE_NOT_IN_INPUT")
         self.assertEqual(service.revision, 1)
 
+    def test_evidence_confidence_is_preserved_internally(self):
+        service = make_service()
+        captured = capture_image(service, "op-1", 0)
+        result = service.execute(
+            "reconstruct",
+            {
+                "operationId": "op-2",
+                "baseRevision": 1,
+                "owner": "u",
+                "tripId": "demo",
+                "sourceIds": [captured["data"]["source"]["sourceId"]],
+                "proposals": [
+                    {
+                        "place": "湖边书屋",
+                        "assetId": "asset-1",
+                        "statusHint": "candidate",
+                        "claims": [
+                            {
+                                "field": "place",
+                                "value": "湖边书屋",
+                                "evidence": [
+                                    {"kind": "quote",
+                                     "sourceId": captured["data"]["source"]["sourceId"],
+                                     "snippet": "旧书店 B 窗边好看",
+                                     "confidence": 0.8}
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        evidence = result["data"]["evidence"][0]
+        claim = result["data"]["claims"][0]
+        self.assertEqual(evidence["confidence"], 0.8)
+        self.assertEqual(claim["confidence"], 0.8)
+        other = make_service()
+        capture_image(other, "op-1", 0)
+        with self.assertRaises(AgentError) as raised:
+            other.execute(
+                "reconstruct",
+                {
+                    "operationId": "op-2",
+                    "baseRevision": 1,
+                    "owner": "u",
+                    "tripId": "demo",
+                    "sourceIds": ["source-1"],
+                    "proposals": [
+                        {
+                            "place": "湖边书屋",
+                            "assetId": "asset-1",
+                            "claims": [
+                                {
+                                    "field": "place",
+                                    "value": "湖边书屋",
+                                    "evidence": [
+                                        {"kind": "quote", "sourceId": "source-1",
+                                         "snippet": "窗边", "confidence": 1.5}
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                },
+            )
+        self.assertEqual(raised.exception.code, "INVALID_EVIDENCE")
+        self.assertEqual(other.revision, 1)
+
     def test_bad_ocr_payload_is_rejected_without_writes(self):
         service = make_service()
         capture_image(service, "op-1", 0)

@@ -440,6 +440,8 @@ def _evidence_for_segment(
             "box": list(chosen["box"]) if chosen else None,
             "text": (chosen.get("text") if chosen else snippet) or snippet,
         }
+        if chosen and chosen.get("confidence") is not None:
+            evidence["confidence"] = chosen["confidence"]
     else:
         evidence["locator"] = {
             "start": segment["offset"] + target_start,

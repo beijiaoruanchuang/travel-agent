@@ -201,6 +201,7 @@ class Evidence(TypedDict):
     stance: str
     observedAt: NotRequired[str | None]
     confirmation: str
+    confidence: NotRequired[float | None]
     revision: int
 
 
@@ -215,6 +216,7 @@ class Claim(TypedDict):
     evidenceIds: list[str]
     sourceIds: list[str]
     status: str
+    confidence: NotRequired[float | None]
     revision: int
 
 

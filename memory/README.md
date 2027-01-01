@@ -55,4 +55,4 @@ python -m unittest discover -s tests -v
 python -m memory.acceptance
 ```
 
-本次本机结果：B 相关 100 项测试通过（`test_memory*.py`，含本机 RapidOCR、ffmpeg、Vosk 真实引擎测试；无引擎环境会自动 skip 对应真实引擎项）；`python -m memory.acceptance` 22/22 通过；合并后的 `test_flow.py` 9 项通过；C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过（`[(4,'memory',500),(4,'default',1100),(4,'memory',500),(4,'memory',500),(5,'default',1100),(5,'default',1100)]`）。完整测试套件共 386 项，其中 C 的 75 个 SQLite/`tempfile` 用例在当前 Windows 沙箱下因临时目录权限失败（与本目录 B 代码无关）。未修改 `android/`，未运行 Android 构建。
+本次本机结果：B 相关 101 项测试通过（`test_memory*.py`，含本机 RapidOCR、ffmpeg、Vosk 真实引擎测试；无引擎环境会自动 skip 对应真实引擎项）；`python -m memory.acceptance` 22/22 通过；合并后的 `test_flow.py` 9 项通过；C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过（`[(4,'memory',500),(4,'default',1100),(4,'memory',500),(4,'memory',500),(5,'default',1100),(5,'default',1100)]`）。完整测试套件共 387 项，其中 C 的 75 个 SQLite/`tempfile` 用例在当前 Windows 沙箱下因临时目录权限失败（与本目录 B 代码无关）。未修改 `android/`，未运行 Android 构建。

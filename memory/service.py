@@ -1386,6 +1386,7 @@ class AgentService:
                         {"proposalIndex": proposal_index, "claimIndex": claim_index},
                     )
                 claim_evidence_ids: list[str] = []
+                claim_confidences: list[float] = []
                 claim_source_ids: set[str] = set()
                 claim_id = claim.get("claimId")
                 if claim_id is not None:
@@ -1489,6 +1490,16 @@ class AgentService:
                             "INVALID_EVIDENCE", f"{kind} evidence needs an asset or snippet",
                             {"proposalIndex": proposal_index},
                         )
+                    evidence_confidence = evidence.get("confidence")
+                    if evidence_confidence is not None:
+                        if (
+                            type(evidence_confidence) not in (int, float)
+                            or not 0 <= evidence_confidence <= 1
+                        ):
+                            raise AgentError(
+                                "INVALID_EVIDENCE",
+                                "confidence must be between 0 and 1",
+                            )
                     evidence_id = evidence.get("evidenceId")
                     if evidence_id is not None:
                         if evidence_id in self._objects["evidence"] or evidence_id in planned_ids:
@@ -1512,6 +1523,9 @@ class AgentService:
                         "confirmation": "candidate",
                         "revision": 0,
                     }
+                    if evidence_confidence is not None:
+                        evidence_record["confidence"] = float(evidence_confidence)
+                        claim_confidences.append(float(evidence_confidence))
                     planned_evidence.append(evidence_record)
                     claim_evidence_ids.append(evidence_id)
                     claim_source_ids.add(evidence_source_id)
@@ -1523,6 +1537,15 @@ class AgentService:
                         has_media_support = True
                     if field == "booking" and kind == "order" and stance == "supports":
                         has_booking_evidence = True
+                claim_confidence = claim.get("confidence")
+                if claim_confidence is not None:
+                    if type(claim_confidence) not in (int, float) or not 0 <= claim_confidence <= 1:
+                        raise AgentError(
+                            "INVALID_PROPOSAL",
+                            "claim confidence must be between 0 and 1",
+                        )
+                elif claim_confidences:
+                    claim_confidence = min(claim_confidences)
                 claim_record = {
                     "claimId": claim_id,
                     "owner": owner,
@@ -1534,6 +1557,8 @@ class AgentService:
                     "status": "candidate",
                     "revision": 0,
                 }
+                if claim_confidence is not None:
+                    claim_record["confidence"] = float(claim_confidence)
                 planned_claims.append(claim_record)
                 episode_claim_records.append(claim_record)
                 episode_claim_ids.append(claim_id)
