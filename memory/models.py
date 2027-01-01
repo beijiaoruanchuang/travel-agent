@@ -97,7 +97,16 @@ WORK_FORMATS = ("zine", "guide")
 WORK_STATUSES = ("draft", "final")
 
 FEEDBACK_TARGETS = ("work", "recommendation", "hypothesis", "episode", "claim")
-FEEDBACK_ACTIONS = ("replace", "keep", "reject", "export", "edit", "remove")
+FEEDBACK_ACTIONS = (
+    "replace",
+    "keep",
+    "reject",
+    "export",
+    "edit",
+    "remove",
+    "highlight",
+    "unhighlight",
+)
 FEEDBACK_SCOPES = ("current_work", "candidate_understanding", "global")
 
 JOB_STATUSES = ("queued", "done", "discarded", "cancelled", "failed")
@@ -192,6 +201,7 @@ class Evidence(TypedDict):
     stance: str
     observedAt: NotRequired[str | None]
     confirmation: str
+    confidence: NotRequired[float | None]
     revision: int
 
 
@@ -206,6 +216,7 @@ class Claim(TypedDict):
     evidenceIds: list[str]
     sourceIds: list[str]
     status: str
+    confidence: NotRequired[float | None]
     revision: int
 
 
@@ -227,6 +238,7 @@ class Episode(TypedDict):
     claimIds: list[str]
     sourceIds: list[str]
     intentIds: list[str]
+    placeCandidates: NotRequired[list[str]]
     duplicateGroup: NotRequired[str | None]
     revision: int
 
@@ -267,6 +279,8 @@ class Feedback(TypedDict):
     scope: str
     operationId: str
     undone: bool
+    targetRevision: NotRequired[int]
+    context: NotRequired[dict[str, Any]]
     revision: int
 
 

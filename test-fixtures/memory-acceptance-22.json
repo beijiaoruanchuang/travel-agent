@@ -1,0 +1,226 @@
+[
+  {
+    "id": "B-01",
+    "name": "只收好链接且不假称读取正文",
+    "ok": true,
+    "result": {
+      "revision": 1,
+      "bookmarkOnly": true,
+      "job": "job-1"
+    }
+  },
+  {
+    "id": "B-02",
+    "name": "重复分享折叠来源和素材",
+    "ok": true,
+    "result": {
+      "revision": 1,
+      "deduped": true
+    }
+  },
+  {
+    "id": "B-03",
+    "name": "补截图沿用同一来源",
+    "ok": true,
+    "result": {
+      "source": "source-1",
+      "assets": [
+        "asset-1",
+        "asset-2",
+        "asset-3"
+      ]
+    }
+  },
+  {
+    "id": "B-04",
+    "name": "存储不足不显示已保存",
+    "ok": true,
+    "result": {
+      "revision": 0,
+      "error": "STORAGE_FULL"
+    }
+  },
+  {
+    "id": "B-05",
+    "name": "失效素材逐项列出",
+    "ok": true,
+    "result": {
+      "saved": false,
+      "invalid": [
+        {
+          "index": 0,
+          "assetId": null,
+          "reason": "missing"
+        }
+      ]
+    }
+  },
+  {
+    "id": "B-06",
+    "name": "长图重叠 OCR 坐标还原并合并",
+    "ok": true,
+    "result": {
+      "episodes": 1,
+      "ocrBlocks": 2,
+      "revision": 2
+    }
+  },
+  {
+    "id": "B-07",
+    "name": "预约不等于到访",
+    "ok": true,
+    "result": {
+      "episodeStatus": "planned",
+      "share": false
+    }
+  },
+  {
+    "id": "B-08",
+    "name": "建议不等于预约",
+    "ok": true,
+    "result": {
+      "episodeStatus": "candidate",
+      "claimFields": [
+        "place",
+        "time"
+      ]
+    }
+  },
+  {
+    "id": "B-09",
+    "name": "取消预约不进入回忆",
+    "ok": true,
+    "result": {
+      "episodeStatus": "cancelled",
+      "booking": "已取消"
+    }
+  },
+  {
+    "id": "B-10",
+    "name": "无文字图片保留为待处理",
+    "ok": true,
+    "result": {
+      "revision": 1,
+      "episodes": 0
+    }
+  },
+  {
+    "id": "B-11",
+    "name": "照片时间可用、截图时间不是出行时间",
+    "ok": true,
+    "result": {
+      "photoStartAt": "2026-12-20T09:50:00+08:00",
+      "screenshotStartAt": null
+    }
+  },
+  {
+    "id": "B-12",
+    "name": "重复照片同一地点折叠",
+    "ok": true,
+    "result": {
+      "episodes": 1,
+      "duplicates": 1
+    }
+  },
+  {
+    "id": "B-13",
+    "name": "一张截图多个地点不误折叠",
+    "ok": true,
+    "result": {
+      "places": [
+        "北山街",
+        "灵隐寺"
+      ]
+    }
+  },
+  {
+    "id": "B-14",
+    "name": "同名分店保留为未定位候选",
+    "ok": true,
+    "result": {
+      "placeCandidates": [
+        "湖边书屋(湖滨店)",
+        "湖边书屋(南山店)"
+      ]
+    }
+  },
+  {
+    "id": "B-15",
+    "name": "证据类型限制与付款不等于到访",
+    "ok": true,
+    "result": {
+      "episodeStatus": "candidate",
+      "claims": [
+        "place",
+        "amount"
+      ]
+    }
+  },
+  {
+    "id": "B-16",
+    "name": "确认到访与公开分享分开",
+    "ok": true,
+    "result": {
+      "visited": true,
+      "share": true,
+      "revision": 4
+    }
+  },
+  {
+    "id": "B-17",
+    "name": "纠正后依赖偏好停用、证据保留",
+    "ok": true,
+    "result": {
+      "hypothesisStatus": "disabled",
+      "evidencePreserved": true
+    }
+  },
+  {
+    "id": "B-18",
+    "name": "同行情境不串用",
+    "ok": true,
+    "result": {
+      "solo": "denied",
+      "friends": "enabled"
+    }
+  },
+  {
+    "id": "B-19",
+    "name": "撤销产生新版本且保留后来素材",
+    "ok": true,
+    "result": {
+      "revision": 5,
+      "newCapturePreserved": true
+    }
+  },
+  {
+    "id": "B-20",
+    "name": "过期异步结果不覆盖新版本",
+    "ok": true,
+    "result": {
+      "accepted": false,
+      "revision": 2
+    }
+  },
+  {
+    "id": "B-21",
+    "name": "遗忘来源清理派生证据并取消任务",
+    "ok": true,
+    "result": {
+      "claims": "denied",
+      "hypothesis": "disabled",
+      "job": "cancelled",
+      "revision": 6
+    }
+  },
+  {
+    "id": "B-22",
+    "name": "公开投影不含私人手记和证据图",
+    "ok": true,
+    "result": {
+      "friendsLeaksPrivateNote": false,
+      "friendsLeaksEvidence": false,
+      "privateDraft": true
+    }
+  }
+]
