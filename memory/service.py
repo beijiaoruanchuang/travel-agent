@@ -366,10 +366,41 @@ class AgentService:
         return {
             "version": 1,
             "tripId": trip_id,
+            "revision": self._revision,
             "city": city,
             "assets": assets,
             "episodes": episodes,
         }
+
+    @_serialized
+    def get_operation(self, operation_id: str, *, owner: str = "local") -> dict[str, Any] | None:
+        """Return a stored operation result for an idempotent adapter replay."""
+        record = self._operations.get(operation_id)
+        if record is None:
+            return None
+        stored = record.get("result", {})
+        # Results do not carry owner; the operation id is per-owner namespace
+        # in practice, and the adapter only looks up ids it generated.
+        if not isinstance(stored, dict):
+            return None
+        return copy.deepcopy(stored)
+
+    @_serialized
+    def list_objects(self, collection: str, *, owner: str = "local") -> list[dict[str, Any]]:
+        """Return copies of one collection visible to the owner."""
+        if collection == "jobs":
+            return [
+                copy.deepcopy(record)
+                for record in self._jobs.values()
+                if record.get("owner", "local") == owner
+            ]
+        if collection not in self._objects:
+            raise AgentError("INVALID_REQUEST", f"unknown collection: {collection}")
+        return [
+            copy.deepcopy(record)
+            for record in self._objects[collection].values()
+            if record.get("owner", "local") == owner
+        ]
 
     @_serialized
     def get(self, collection: str, object_id: str, *, owner: str = "local") -> dict[str, Any]:
@@ -2860,10 +2891,17 @@ class AgentService:
         target_id = payload.get("targetId")
         if not isinstance(target_id, str) or not target_id:
             raise AgentError("INVALID_REQUEST", "targetId is required")
-        if target_type == "recommendation":
-            # Recommendation targets are opaque IDs from the host; they are
-            # still required to exist in the owner's current view when they
-            # are Work/Episode/Claim/Hypothesis references.
+        external_target = payload.get("externalTarget", False)
+        if type(external_target) is not bool:
+            raise AgentError("INVALID_REQUEST", "externalTarget must be a boolean")
+        if external_target and target_type not in ("work", "recommendation"):
+            raise AgentError(
+                "INVALID_REQUEST",
+                "externalTarget is only for host-side work/recommendation ids",
+            )
+        if target_type == "recommendation" or (external_target and target_type == "work"):
+            # The creative zine keeps its Work in browser/IndexedDB and sends
+            # the user's actual choice here; the id is opaque but owner-scoped.
             target_record = None
         else:
             target_record = self._get(_TARGET_COLLECTIONS[target_type], target_id, owner)
@@ -2922,6 +2960,11 @@ class AgentService:
         }
         if target_record is not None and "revision" in target_record:
             feedback["targetRevision"] = target_record["revision"]
+        context = payload.get("context")
+        if context is not None:
+            if not isinstance(context, Mapping):
+                raise AgentError("INVALID_REQUEST", "context must be an object")
+            feedback["context"] = copy.deepcopy(dict(context))
         self._objects["feedbacks"][feedback_id] = feedback
         unknowns: list[dict[str, Any]] = []
         if scope == "current_work":

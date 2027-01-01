@@ -1,6 +1,6 @@
 # 成员 B 后续交付说明（合并 main 后）
 
-分支：`rxr`。先合并了最新 `main`（含 A 的 Android 收件箱/行程界面与 C 的路线、地点体验、SQLite 行程存储；合并提交 `ec327d2`），随后继续完成 B 第 1 周之后可独立推进的任务。
+分支：`rxr`。合并了最新 `main`（`ec327d2` 合入 A 的 Android 收件箱/行程界面与 C 的路线/地点体验/SQLite 行程存储；`8cb9b61` 再合入 C 的私人小刊与创作记忆实现），随后完成 B 剩余可独立推进的任务，并补充与 C 私人小刊的 B 侧反馈/偏好桥接。
 
 ## 1. 本轮范围
 
@@ -17,6 +17,7 @@
 - 可选服务端持久化：`AgentService(storage_path=...)` 写成功前原子落盘，失败回滚并报 `PERSISTENCE_FAILED`；损坏文件 fail-closed；重启后纠正、Job、Feedback 与幂等回执仍在。
 - 可选硅基流动推理适配器：`memory/inference.py` 提供文本、图文 `image_url` 与语音转写 multipart 适配；必须显式 `allow_cloud=True`，拒绝本地图片路径，不静默切换供应商；模型输出仍只作为候选交给 `reconstruct` 校验。当前环境无 `SILICONFLOW_API_KEY`，云端只用离线 mock 验证请求结构、授权与失败行为。
 - 可选本地引擎（无需云端 Key）：已在本机下载并实测 `RapidOcr` 中文 OCR（合成截图 → 真实 OCR → `reconstruct` 全链路）、`FFmpegMedia` 音视频音频/代表帧提取、`VoskSpeech` 本地转写链路（公开样例音频，非中文准确率评测）。工具/模型放在本地 `.tools/`（已 exclude，不提交）；`TesseractOcr` 与 `VoskSpeech` 缺引擎/模型时明确报错。
+- 与 C 私人小刊衔接：`memory/creative.py` 提供 `creative_snapshot()`（含 `revision`/`media`/`blocked/needsReview`）、`record_zine_feedback()`（Work 级 Feedback，外部 IndexedDB Work 用 `externalTarget`）、`enable_zine_preference()`（用户明确“以后私册也推荐类似光色”后建 `private_zine` 全局 Hypothesis）、`forget_zine_preference()`、`zine_preferences()`。B 侧接口已完成；C 页面仍用本地 IndexedDB/localStorage，需宿主经桥接调用。
 
 ## 2. 交付物
 
@@ -46,6 +47,7 @@
 - 新增可选 `feedback` 命令（增量，不改九个既有命令）：输入 `targetType/targetId/action/presentedIds/before/after/reason/scope/explicit`，输出 Feedback 记录与新版本；`reject/replace` 缺 `presentedIds` 返回 `MISSING_PRESENTED_IDS`，未展示候选返回 `NOT_PRESENTED`，`scope=global` 需 `explicit=true`；可被 `undo` 撤销。
 - `AgentService(..., storage_path=PATH)` 为可选构造参数：写命令成功前原子写入私有 JSON，落盘失败回滚并抛 `PERSISTENCE_FAILED`；只读 `suggest/revisePlan` 提案不持久化。
 - `memory/inference.py` 为独立适配器，不自动被 `AgentService` 调用；宿主显式授权后调用 `analyze_images`/`transcribe`/`chat`，再将模型 JSON 作为 `proposals` 交给 `reconstruct` 校验。
+- `feedback` 扩展支持 `highlight/unhighlight`、`externalTarget`（仅宿主侧 work/recommendation id）与 `context`（保留 layer/pageId 等）；`AgentService.snapshot()` 增加 `revision`；新增 `list_objects()`/`get_operation()` 供宿主桥接与幂等适配。
 
 ## 4. 验证结果
 
@@ -54,16 +56,16 @@ python -m unittest discover -s tests -p "test_memory*.py" -v
 python -m memory.acceptance
 ```
 
-- B 相关：**94 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、持久化、推理适配器、本地 RapidOCR/ffmpeg/Vosk 引擎及既有模型/接口回归；无引擎环境对应真实引擎测试自动 skip）。
+- B 相关：**100 项通过**（OCR 后处理、离线提取、草稿集成、22 项验收、反馈、创作小刊桥接、持久化、推理适配器、本地 RapidOCR/ffmpeg/Vosk 引擎及既有模型/接口回归；无引擎环境对应真实引擎测试自动 skip）。
 - `python -m memory.acceptance`：**22/22 通过**，输出 B-01 至 B-22 的接口结果 JSON；与提交的 `test-fixtures/memory-acceptance-22.json` 一致。
 - 原有 [tests/test_flow.py](../tests/test_flow.py) 9 项通过。
 - C 的 `routes.check_memory_link.check()` 用当前 B 服务回放合成场景通过，证明 `AgentMemory` 读取的 `revision`/`get("hypotheses", ...)` 及取消/撤销语义仍兼容。
-- 完整测试套件合并后共 380 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
+- 完整测试套件合并后共 386 项；当前 Windows 沙箱中 C 的 75 个 SQLite/`tempfile` 用例因临时目录权限失败（错误发生在 `tempfile.TemporaryDirectory` 目录写入/清理，与 B 修改无关）；A/B 的纯内存用例不受影响。未修改 `android/`，未运行 Android 构建或真机。
 
 ## 5. 仍未完成与依赖
 
 1. **真实 OCR/图像理解/语音转写/模型实机验证**：本机已下载并验证 RapidOCR 中文 OCR（合成截图→`reconstruct`）、ffmpeg 音视频提取与 Vosk 本地转写链路；云端硅基流动适配器因没有 `SILICONFLOW_API_KEY` 未做真实云端调用，中文转写准确率未用中文语音集评估；链接正文抓取按产品首版约定仍不做，只收书签与用户分享的文字/截图。
 2. **官方 22 项夹具** `docs/途拾记-v6-验收样例.json` 仍不在任何分支；本轮 22 项是 B 自建独立合成验收，结果保存在 `test-fixtures/memory-acceptance-22.json`，不冒充官方结果。
-3. **Android ↔ B 传输**：B 已提供 `storage_path` 持久化与重启恢复回归；main 的 A 尚无 B 桥接。`develop` 的 `routes/app_api.py` 仍构造无持久化 `AgentService()`，合并后需 A 传入私有 `storage_path` 并完成真机联调；Android SQLite 与 Python 服务单一事实写入边界仍需 A/B 共同确认。
+3. **Android ↔ B 传输**：B 已提供 `storage_path` 持久化与重启恢复回归；main 的 A 尚无 B 桥接。`develop` 的 `routes/app_api.py` 仍构造无持久化 `AgentService()`，合并后需 A 传入私有 `storage_path` 并完成真机联调；Android SQLite 与 Python 服务单一事实写入边界仍需 A/B 共同确认。C 的私人小刊页面仍用 IndexedDB/localStorage，B 侧 `memory/creative.py` 适配器已准备，需宿主（A 的桥接或 C 的页面）调用后才能把换图/重要页/“以后私册也推荐类似光色”回传 B。
 4. **分店定位**：`placeCandidates` 只是未定位候选；具体分店地址/坐标/选择依赖 C 的地点数据与地图授权。
 5. **路线约束**：继续由 C 的 `RouteAgent`/`TripCommands` 适配；B 裸调 `suggest`/`revisePlan` 仍返回 route/budget `unknown`、不写 Trip，避免重复实现 C 的路线算法。

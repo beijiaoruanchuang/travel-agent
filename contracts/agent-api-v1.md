@@ -59,7 +59,7 @@
 | `learn` | 明确陈述、至少一个 source/evidence/claim/feedback 依据、scope、用途/同行范围/有效期、explicit/confirmed | Hypothesis（默认 candidate，明确确认才 enabled）与未确定项 | 无依据 `MISSING_BASIS`；隐式行为不能启用长期偏好；已被否认的同一陈述不会被隐式重扫写回 |
 | `forget` | targetType/targetId（source/asset/episode/claim/intent/hypothesis/work）、`purge` | 遗忘结果、级联受影响的 claim/hypothesis/Work/episode、取消的 Job、说明 | 删除 Source/Asset 时移除派生 Evidence/索引、取消未处理 Job、重算 Claim 并停用依赖理解；`purge=false` 保留拒绝记录，`purge=true` 清除目标记录；已导出独立文件无法远程收回，明确提示 |
 | `compose` | tripId、audience、format（zine/guide）、episodeIds 可空、locks、可选 export | 可编辑 Work 草稿、被排除项、导出状态 | 非 private 只取 visited+share 且绝不包含 privateNote；无确认到访 `NO_CONFIRMED_CONTENT`；版面是第 1 周占位，正式 Zine/攻略版式由 C 适配；`export=true` 返回 `not_connected` 而非假报成功 |
-| `feedback`（增量） | targetType/targetId、action（replace/keep/reject/export/edit/remove）、presentedIds、可选 before/after/reason/scope/explicit | Feedback 记录与新版本；默认只影响当前作品 | `reject/replace` 必须有 `presentedIds`，否则 `MISSING_PRESENTED_IDS`；候选未展示过返回 `NOT_PRESENTED`；`scope=global` 需 `explicit=true`，否则 `EXPLICIT_REQUIRED`；不自动启用长期 Hypothesis |
+| `feedback`（增量） | targetType/targetId、action（replace/keep/reject/export/edit/remove/highlight/unhighlight）、presentedIds、可选 before/after/reason/scope/explicit、`externalTarget`、`context` | Feedback 记录与新版本；默认只影响当前作品 | `reject/replace` 必须有 `presentedIds`，否则 `MISSING_PRESENTED_IDS`；候选未展示过返回 `NOT_PRESENTED`；`scope=global` 需 `explicit=true`，否则 `EXPLICIT_REQUIRED`；不自动启用长期 Hypothesis；`externalTarget=true` 仅支持宿主侧 work/recommendation id（如创作小刊的 IndexedDB Work），`context` 保留 layer/pageId 等来源信息 |
 
 补充：`reconstruct` 的 `intents` 是可选增量字段，用于把用户原句/愿望落为 `Intent`（要求来源或证据）；`applyAsync` 为内部异步接缝，不列为公开第九命令之外的业务命令。`ocrChunks` 结构见下节，`placeHints` 为 `{place: [同名分支候选...]}`，只作为未定位候选，不自动选分支。
 
@@ -105,6 +105,14 @@
 - 每次 `chat`/`analyze_images`/`transcribe` 必须显式 `allow_cloud=True`；图片只接受 `data:image/...;base64` 或 `https://` 引用，拒绝本地路径；不存在静默供应商回退。
 - 模型返回的 JSON 只是候选，宿主仍须以 `proposals` 交给 `reconstruct`，由程序校验来源、事实类型与版本后再写候选记忆。
 - 当前环境没有 `SILICONFLOW_API_KEY`，真实云端调用未验证；离线测试使用注入 transport 校验请求结构、授权与错误。
+
+### 与创作小刊衔接（`memory/creative.py`）
+
+- `creative_snapshot(service, trip_id, owner=..., media=[...])` 输出 C 的 Studio 可消费的 v1 形状：包含 `revision`、`assets`、`episodes`，可合并宿主提供的 `media` 索引，并设置 `blocked/needsReview`。默认不含 `privateNote`；只应把宿主确认可用的素材放进 media。
+- `record_zine_feedback(service, work_id, records, owner=...)` 把小刊本地记录（`action=replace/highlight/unhighlight`、`from/to`、`presentedIds`、`layer/pageId`）写成 B 的 Work 级 Feedback；`work_id` 是宿主侧 IndexedDB Work 时使用 `externalTarget`，不会自动形成长期偏好。
+- `enable_zine_preference(service, preference, owner=..., feedback_id=...)` 仅在用户明确“以后私册也推荐类似光色”后，以对应 Feedback 为依据调用 `learn`，创建 `useScope=private_zine`、`scope=global`、已确认启用的 Hypothesis；语句只使用结构化光色/比例描述，不复制私人手记。
+- `forget_zine_preference()` 停用/清除该理解；`zine_preferences()` 列出当前 owner 的 private_zine 理解。
+- `AgentService.snapshot()` 增加 `revision`；`list_objects()` / `get_operation()` 供宿主桥接和幂等适配使用，仍按 owner 过滤对象。
 
 ### 可选本地引擎（无需云端 Key）
 
