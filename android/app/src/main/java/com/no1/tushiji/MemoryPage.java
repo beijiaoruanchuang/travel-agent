@@ -74,19 +74,40 @@ final class MemoryPage {
         return page;
     }
 
-    /** 有关联照片就用照片，否则画一张占位。 */
+    /** 样例经历的北京实拍配图，只在调试包里有。出处见 test-fixtures/photos/CREDITS.md。 */
+    private static final String[][] SAMPLES = {
+        {"湖边书屋", "photos/lakeside-bookshop.jpg", "北京后海 · Hermann Luyken · CC0 · Wikimedia Commons"},
+        {"桥头茶室", "photos/bridge-teahouse.jpg", "北京银锭桥 · MarcBogonovich · CC BY-SA 4.0 · Wikimedia Commons"},
+        {"运河步道", "photos/canal-walk.jpg", "北京通惠河 · EditQ · CC BY-SA 4.0 · Wikimedia Commons"},
+    };
+
+    private static String[] sample(Context c, Episode e) {
+        for (String[] s : SAMPLES) if (s[0].equals(e.place) && Thumbs.hasAsset(c, s[1])) return s;
+        return null;
+    }
+
+    /**
+     * 样例经历固定用北京实拍配图，即使关联了自己的照片也不替换（照片仍保留在关联里，小册照用）。
+     * 其他经历有关联照片就用照片，否则画一张占位。
+     */
     static View picture(MainActivity a, Episode e, int seed) {
         FrameLayout frame = new FrameLayout(a);
+        String[] stock = sample(a, e);
         List<Long> linked = a.store.linkedItemIds(e.id);
-        InboxStore.Item item = linked.isEmpty() ? null : a.store.item(linked.get(0));
-        if (item == null) {
+        InboxStore.Item item = stock != null || linked.isEmpty() ? null : a.store.item(linked.get(0));
+        if (item == null && stock == null) {
             frame.addView(new Art(a, Art.HILL, seed));
         } else {
             ImageView iv = new ImageView(a);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setContentDescription("关联照片");
             frame.addView(iv);
-            Thumbs.load(a, item, iv, Ui.dp(a, 320), null);
+            if (item != null) {
+                iv.setContentDescription("关联照片");
+                Thumbs.load(a, item, iv, Ui.dp(a, 320), null);
+            } else {
+                iv.setContentDescription(e.place + "样例照片");
+                Thumbs.asset(a, stock[1], iv, Ui.dp(a, 320));
+            }
         }
         return frame;
     }
@@ -133,6 +154,8 @@ final class MemoryPage {
             }
             final Episode episode = e;
             box.addView(picture(a, e, index), Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 180)));
+            String[] stock = sample(c, e);
+            if (stock != null) box.addView(Ui.text(c, "配图：" + stock[2], 11, Ui.MUTED, false), Ui.wrapWidth(c, 4, 0));
             LinearLayout head = Ui.row(c);
             head.addView(Ui.text(c, e.place, 24, Ui.INK, true), Ui.weight(c, 8));
             head.addView(Ui.tag(c, e.status));

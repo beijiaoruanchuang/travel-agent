@@ -54,7 +54,7 @@ final class WorkPage {
         shelf.addView(later(a, "明\n信\n片", Ui.MOSS, "手绘明信片"), slot(c));
         page.addView(shelf);
         View board = new View(c);
-        board.setBackground(Ui.rough(c, 0xff9a7653, Ui.INK, 3));
+        board.setBackground(Ui.rough(c, Ui.KRAFT, Ui.INK, 3));
         page.addView(board, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 12)));
         page.addView(Ui.note(c, "点封面编辑小刊，长按查看到访手记。"), Ui.wrapWidth(c, 8, 0));
 
@@ -70,7 +70,7 @@ final class WorkPage {
     private static TextView spine(Context c, String name, int color, Runnable action) {
         TextView t = Ui.text(c, name, 15, Ui.ON, true);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Ui.rough(c, color, Ui.INK, 3));
+        t.setBackground(Ui.rough(c, color, Ui.INK, Ui.HAND));
         Ui.pressable(t);
         t.setOnClickListener(v -> action.run());
         return t;
@@ -86,7 +86,7 @@ final class WorkPage {
 
     private static TextView later(MainActivity a, String name, int color, String format) {
         TextView t = spine(a, name, color, () -> a.toast(format + "版式还没有接入"));
-        t.setBackground(Ui.rough(a, Ui.tint(color, 0.22f), color, 3).dashed());
+        t.setBackground(Ui.rough(a, Ui.tint(color, 0.22f), color, Ui.HAND).dashed());
         t.setTextColor(Ui.MUTED);
         t.setContentDescription(format + "，还没有接入");
         return t;

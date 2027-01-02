@@ -35,7 +35,7 @@ final class Sheet extends FrameLayout {
         super(c);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         dim = new View(c);
-        dim.setBackgroundColor(0x66242925);
+        dim.setBackgroundColor(Ui.SCRIM);
         dim.setContentDescription("关闭面板");
         dim.setOnClickListener(v -> dismiss());
         addView(dim);
@@ -44,7 +44,7 @@ final class Sheet extends FrameLayout {
         panel.setBackground(Ui.rough(c, Ui.BG, Ui.INK, 26).sheet());
         panel.setClickable(true);
         View grab = new View(c);
-        grab.setBackground(Ui.rough(c, 0xff9c9d94, 0, 4));
+        grab.setBackground(Ui.rough(c, Ui.tint(Ui.MUTED, 0.6f), 0, 4));
         LinearLayout.LayoutParams g = Ui.lp(Ui.dp(c, 44), Ui.dp(c, 9));
         g.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         g.topMargin = Ui.dp(c, 8);

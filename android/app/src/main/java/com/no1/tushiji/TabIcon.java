@@ -6,8 +6,13 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 
-/** 底栏图标：30×30 网格上的墨线加一块水彩。 */
+/** 底栏和加号菜单的图标：30×30 网格上的墨线加一块水彩。 */
 final class TabIcon extends View {
+    /** 加号菜单里的三个入口，取值避开底栏页码。 */
+    static final int CHAT = 10;
+    static final int NOTE = 11;
+    static final int POCKET = 12;
+
     private final int tab;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -42,6 +47,35 @@ final class TabIcon extends View {
                 poly(ink, true, 5,6, 20,4, 22,23, 7,25);
                 poly(ink, false, 24,8, 27,9, 24,27, 11,26);
                 poly(ink, false, 9,18, 13,13, 16,16, 19,12);
+                break;
+            case CHAT:
+                // 对话气泡，三个点，右上角一颗小星表示 AI。
+                color = Ui.BLUE;
+                wash.addCircle(15, 16, 8, Path.Direction.CW);
+                poly(ink, true, 3,9, 20,8, 22,21, 12,21, 6,27, 7,21, 4,21);
+                lines(ink, 9,15,9.2f,15, 13,15,13.2f,15, 17,15,17.2f,15);
+                lines(ink, 25.5f,1.5f,25.5f,8.5f, 22,5,29,5);
+                break;
+            case NOTE:
+                // 翻开的小本子，斜放的铅笔，笔下一道波浪线。
+                color = Ui.CLAY;
+                poly(wash, true, 8,8, 19,8, 19,26, 8,26);
+                poly(ink, true, 4,6, 18,5, 19,26, 5,27);
+                lines(ink, 8,11,14,11, 8,15,13,15);
+                ink.moveTo(7, 21);
+                ink.quadTo(9, 18, 11, 21);
+                ink.quadTo(13, 24, 15, 21);
+                poly(ink, true, 26,5, 29,8, 18,20, 14,22, 15,17);
+                lines(ink, 24,7,27,10);
+                break;
+            case POCKET:
+                // 布口袋，袋口一圈虚线缝线，露出一角票据。
+                color = Ui.PINE;
+                poly(wash, true, 8,14, 24,14, 23,22, 15,27, 8,22);
+                poly(ink, false, 10,11, 11,4, 20,5, 19,11);
+                lines(ink, 13,7.5f,17,7.5f);
+                poly(ink, true, 4,11, 26,11, 25,21, 15,27, 5,21);
+                lines(ink, 7,14.5f,9,14.5f, 11,14.5f,13,14.5f, 15,14.5f,17,14.5f, 19,14.5f,21,14.5f, 23,14.5f,24,14.5f);
                 break;
             default:
                 color = Ui.MOSS;

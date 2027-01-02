@@ -142,7 +142,7 @@ final class MePage {
                 confirmingDelete = false;
             } else {
                 confirmingDelete = true;
-                a.toast("再点一次删除账号，收件箱和经历会保留");
+                a.toast("再点一次删除账号，口袋和经历会保留");
             }
             a.refresh();
         }), Ui.weight(a, 0));
@@ -161,7 +161,7 @@ final class MePage {
             LinearLayout item = Ui.row(a);
             item.setGravity(Gravity.CENTER);
             item.setMinimumHeight(Ui.dp(a, 52));
-            item.setBackground(Ui.rough(a, 0, on ? Ui.INK : Ui.MUTED, 3));
+            item.setBackground(Ui.rough(a, 0, on ? Ui.INK : Ui.MUTED, Ui.HAND));
             View dot = new View(a);
             dot.setBackground(new Ring(density, Ui.MUTED, swatch[1], swatch[0]));
             item.addView(dot, Ui.lp(Ui.dp(a, 30), Ui.dp(a, 30)));
