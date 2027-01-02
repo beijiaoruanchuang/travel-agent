@@ -15,7 +15,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 
-/** 拾取面板：输入框、语音、相册、拍物件、粘链接，下面是收件箱。 */
+/** 随手记：输入框、语音、相册、拍物件、粘链接。口袋：收下的素材列表。 */
 final class CapturePage {
     private CapturePage() {}
 
@@ -36,9 +36,9 @@ final class CapturePage {
 
         LinearLayout tiles = Ui.row(c);
         tiles.addView(tile(c, "语音转写", Ui.CLAY, a::speak), Ui.weight(c, 8));
-        tiles.addView(tile(c, "相册", Ui.BLUE, a::pickPhotos), Ui.weight(c, 8));
-        tiles.addView(tile(c, "拍物件", Ui.MOSS, a::takePhoto), Ui.weight(c, 8));
-        tiles.addView(tile(c, "粘链接", Ui.PLUM, () -> paste(a, input)), Ui.weight(c, 0));
+        tiles.addView(tile(c, "相册", Ui.ROSE, a::pickPhotos), Ui.weight(c, 8));
+        tiles.addView(tile(c, "拍物件", Ui.OCHRE, a::takePhoto), Ui.weight(c, 8));
+        tiles.addView(tile(c, "粘链接", Ui.BLUE, () -> paste(a, input)), Ui.weight(c, 0));
         page.addView(tiles, Ui.wrapWidth(c, 14, 0));
 
         if (a.fromBridge && a.trip != null) {
@@ -61,17 +61,35 @@ final class CapturePage {
         }
 
         List<InboxStore.Item> items = a.store.items();
-        page.addView(Ui.heading(c, "收件箱（" + items.size() + "）"), Ui.wrapWidth(c, 22, 8));
-        if (items.isEmpty()) page.addView(Ui.note(c, "还没有素材。"));
+        TextView more = Ui.text(c, "口袋里有 " + items.size() + " 件 · 去看看", 14, Ui.PINE, true);
+        more.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 10));
+        Ui.pressable(more);
+        more.setOnClickListener(v -> a.openPocket());
+        page.addView(more, Ui.wrapWidth(c, 12, 0));
+        return page;
+    }
+
+    /** 口袋：收件箱里的文字、链接和照片。 */
+    static View pocket(MainActivity a) {
+        Context c = a;
+        LinearLayout page = Ui.column(c);
+        List<InboxStore.Item> items = a.store.items();
+        page.addView(Ui.note(c, "路上收下的 " + items.size() + " 件素材。照片只存在这台手机上。"),
+            Ui.wrapWidth(c, 0, 10));
+        if (items.isEmpty()) {
+            page.addView(Ui.note(c, "口袋还是空的。"), Ui.wrapWidth(c, 4, 0));
+            page.addView(Ui.secondary(c, "去随手记", a::openCapture), Ui.wrapWidth(c, 12, 0));
+        }
         for (InboxStore.Item item : items) page.addView(itemRow(a, item), Ui.wrapWidth(c, 0, 8));
         return page;
     }
 
+    /** 浅色底、同色描边、墨色字。四块都是暖色，只在深浅上区分。 */
     private static View tile(Context c, String label, int color, Runnable action) {
-        TextView t = Ui.text(c, label, 14, Ui.ON, true);
+        TextView t = Ui.text(c, label, 14, Ui.INK, true);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(Ui.dp(c, 64));
-        t.setBackground(Ui.rough(c, color, Ui.INK, 3));
+        t.setBackground(Ui.rough(c, Ui.tint(color, 0.26f), color, Ui.HAND));
         Ui.pressable(t);
         t.setOnClickListener(v -> action.run());
         return t;
@@ -124,13 +142,13 @@ final class CapturePage {
         a.openSheet("移除这件素材？", () -> {
             LinearLayout box = Ui.column(a);
             box.addView(Ui.note(a, item.isImage() && item.uri == null
-                ? "应用内的副本会一并删除，不影响相册原图。" : "只从收件箱移除，不影响原文件。"));
+                ? "应用内的副本会一并删除，不影响相册原图。" : "只从口袋移除，不影响原文件。"));
             box.addView(Ui.primary(a, "删除", () -> {
                 a.importer.delete(item.id);
                 a.refresh();
-                a.openCapture();
+                a.openPocket();
             }), Ui.wrapWidth(a, 16, 0));
-            box.addView(Ui.secondary(a, "取消", a::openCapture), Ui.wrapWidth(a, 10, 0));
+            box.addView(Ui.secondary(a, "取消", a::openPocket), Ui.wrapWidth(a, 10, 0));
             return box;
         }, false);
     }

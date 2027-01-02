@@ -10,25 +10,25 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** 原生视图的小工具。风格见 taste/tushiji：暖白纸、墨线、毛边、文楷。 */
+/** 原生视图的小工具。风格是复古印刷：米黄纸、旧报纸底板、褐墨，点缀同一暖色系的套色。 */
 final class Ui {
-    /* 随配色变化。默认是暖纸色。 */
-    static int BG = 0xfff8f6f0;
-    static int CARD = 0xfffffdf8;
-    static int PANEL = 0xffefebe0;
-    static int INK = 0xff242925;
-    static int MUTED = 0xff6f7168;
-    static int PRIMARY = 0xff24594c;
-    static int PRIMARY_TEXT = 0xfffbf6e8;
+    /* 随配色变化。默认是米黄纸。 */
+    static int BG = 0xfff2e8d0;
+    static int CARD = 0xfff8f1df;
+    static int PANEL = 0xffe6d8b8;
+    static int INK = 0xff3a2a1e;
+    static int MUTED = 0xff84705a;
+    static int PRIMARY = 0xffa8432f;
+    static int PRIMARY_TEXT = 0xfff8f1df;
     static String theme = "paper";
 
-    /** 名称、底色、卡片、底板、墨色、次要文字、主按钮、主按钮文字。 */
+    /** 底色、卡片、底板、墨色、次要文字、主按钮、主按钮文字。 */
     static final String[] THEMES = {"paper", "night", "forest"};
-    static final String[] THEME_NAMES = {"暖纸", "夜空", "森林"};
+    static final String[] THEME_NAMES = {"米黄", "深咖", "橄榄"};
     private static final int[][] PALETTES = {
-        {0xfff8f6f0, 0xfffffdf8, 0xffefebe0, 0xff242925, 0xff6f7168, 0xff24594c, 0xfffbf6e8},
-        {0xff192447, 0xff1f2b52, 0xff23315c, 0xfff1e9c6, 0xffaaa694, 0xfff1e9c6, 0xff192447},
-        {0xff123f35, 0xff17483d, 0xff1d5345, 0xfff0e8c8, 0xffa8b8a2, 0xfff0e8c8, 0xff123f35},
+        {0xfff2e8d0, 0xfff8f1df, 0xffe6d8b8, 0xff3a2a1e, 0xff84705a, 0xffa8432f, 0xfff8f1df},
+        {0xff2e241c, 0xff382c22, 0xff433528, 0xfff0e2c4, 0xffb29c80, 0xffe0a36a, 0xff2e241c},
+        {0xff2f2e1f, 0xff3a3826, 0xff44422d, 0xfff0e4c4, 0xffb0a684, 0xffd9b86a, 0xff2f2e1f},
     };
 
     static void theme(String name) {
@@ -53,14 +53,24 @@ final class Ui {
     static int[] swatch(int index) {
         return new int[] {PALETTES[index][0], PALETTES[index][3]};
     }
-    static final int PINE = 0xff24594c;
-    static final int CLAY = 0xffb4533a;
-    static final int OCHRE = 0xffe0a638;
-    static final int BLUE = 0xff3d6f8e;
-    static final int ROSE = 0xffdc8f83;
-    static final int MOSS = 0xff86a05a;
-    static final int PLUM = 0xff7d6290;
-    static final int ON = 0xfffbf6e8;
+    /*
+     * 套色，同一暖色系：从砖红、赭石、陶土、芥末黄到暖橄榄，深浅错开。
+     * 常量名沿用旧名，颜色已换：BLUE 现在是赭石，PLUM 是酒红，PINE 是深橄榄。
+     */
+    static final int PINE = 0xff6b6a3a;
+    static final int CLAY = 0xffa8432f;
+    static final int OCHRE = 0xffc9963a;
+    static final int BLUE = 0xff9a6a3e;
+    static final int ROSE = 0xffc47a58;
+    static final int MOSS = 0xff8e8a4e;
+    static final int PLUM = 0xff7e3f33;
+    static final int ON = 0xfff8f1df;
+    /** 遮罩和旧报纸软木条。 */
+    static final int SCRIM = 0x663a2a1e;
+    static final int KRAFT = 0xffa07d55;
+
+    /** 按钮、标签的圆角。大于 4dp 才会走毛边描线，和输入框一样手写、抖动。 */
+    static final int HAND = 12;
 
     private static Typeface font;
 
@@ -182,7 +192,7 @@ final class Ui {
         t.setMinHeight(dp(c, height));
         t.setMinimumWidth(dp(c, 48));
         t.setPadding(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 6));
-        t.setBackground(rough(c, bg, stroke, 3));
+        t.setBackground(rough(c, bg, stroke, HAND));
         pressable(t);
         t.setOnClickListener(v -> action.run());
         return t;
@@ -220,7 +230,7 @@ final class Ui {
         }
         TextView t = text(c, Episode.statusLabel(status), 12, INK, false);
         t.setPadding(dp(c, 10), dp(c, 3), dp(c, 10), dp(c, 3));
-        t.setBackground(rough(c, tint(color, 0.18f), color, 3));
+        t.setBackground(rough(c, tint(color, 0.18f), color, HAND));
         return t;
     }
 

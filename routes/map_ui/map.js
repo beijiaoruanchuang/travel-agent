@@ -112,7 +112,7 @@ function draw(){
   function line(points,dotted){
     if(points.length<2 || points.some(p=>!p)) return;
     const coords=points.map(projectHere).map(p=>p.join(",")).join(" ");
-    for(const [color,size] of [["#fffdf8cc",9],["#b4533a",4]]){
+    for(const [color,size] of [["#f8f1dfcc",9],["#a83a2c",4]]){
       const path=document.createElementNS("http://www.w3.org/2000/svg","polyline");
       for(const [k,v] of Object.entries({points:coords,fill:"none",stroke:color,"stroke-width":size,"stroke-linejoin":"round"}))path.setAttribute(k,v);
       if(dotted&&size<6){path.setAttribute("stroke-dasharray","4 9");path.setAttribute("stroke-linecap","round")}

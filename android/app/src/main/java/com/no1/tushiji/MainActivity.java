@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
     private FrameLayout content;
     private LinearLayout nav;
     private Sheet sheet;
+    private PlusMenu plus;
+    private TextView plusMark;
     private TripPage tripPage;
     MePage mePage;
     Updater updater;
@@ -102,7 +104,12 @@ public class MainActivity extends Activity {
         top.addView(me, Ui.lp(Ui.dp(this, 48), Ui.dp(this, 48)));
         column.addView(top);
         content = new FrameLayout(this);
-        column.addView(content, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        // 加号菜单盖在页面上方，不挡底栏，这样 ✕ 还能点。
+        FrameLayout stage = new FrameLayout(this);
+        stage.addView(content);
+        plus = new PlusMenu(this);
+        stage.addView(plus);
+        column.addView(stage, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         nav = Ui.row(this);
         nav.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 6));
         column.addView(nav, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 80)));
@@ -146,6 +153,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (sheet.isOpen()) sheet.dismiss();
+        else if (plus.isOpen()) closePlus();
         else if (tab == TAB_ME) leaveProfile();
         else if (tab != TAB_NOW) show(TAB_NOW);
         else super.onBackPressed();
@@ -292,7 +300,40 @@ public class MainActivity extends Activity {
     }
 
     void openCapture() {
-        openSheet("拾取", () -> CapturePage.build(this), false);
+        closePlus();
+        openSheet("随手记", () -> CapturePage.build(this), false);
+    }
+
+    void openChat() {
+        closePlus();
+        openSheet("聊聊", () -> ChatPage.build(this), true);
+    }
+
+    void openPocket() {
+        closePlus();
+        openSheet("口袋", () -> CapturePage.pocket(this), false);
+    }
+
+    void togglePlus() {
+        if (plus.isOpen()) closePlus();
+        else {
+            plus.open();
+            turnPlus(true);
+        }
+    }
+
+    void closePlus() {
+        if (!plus.isOpen()) return;
+        plus.close();
+        turnPlus(false);
+    }
+
+    /** 加号转 45° 成 ✕。 */
+    private void turnPlus(boolean open) {
+        if (plusMark == null) return;
+        plusMark.animate().rotation(open ? 45 : 0).setDuration(220).start();
+        View item = (View) plusMark.getParent();
+        item.setContentDescription(open ? "收起菜单" : "添加：随手记、聊聊、口袋");
     }
 
     void toast(String message) {
@@ -301,9 +342,10 @@ public class MainActivity extends Activity {
 
     private void show(int target) {
         if (target == TAB_CAPTURE) {
-            openCapture();
+            togglePlus();
             return;
         }
+        if (target != tab) closePlus();
         if (target == TAB_ME && tab != TAB_ME) {
             back = tab;
             mePage.reset();
@@ -347,12 +389,16 @@ public class MainActivity extends Activity {
             LinearLayout item = Ui.column(this);
             item.setGravity(Gravity.CENTER);
             if (on) item.setBackground(new Ring(getResources().getDisplayMetrics().density, Ui.INK));
-            item.setContentDescription(TAB_NAMES[i] + (on ? "，当前页" : ""));
+            item.setContentDescription(i == TAB_CAPTURE
+                ? (plus.isOpen() ? "收起菜单" : "添加：随手记、聊聊、口袋")
+                : TAB_NAMES[i] + (on ? "，当前页" : ""));
             if (i == TAB_CAPTURE) {
                 TextView plus = Ui.text(this, "＋", 30, Ui.ON, false);
                 plus.setGravity(Gravity.CENTER);
                 plus.setIncludeFontPadding(false);
                 plus.setBackground(Ui.rough(this, Ui.CLAY, Ui.INK, 24));
+                plus.setRotation(this.plus.isOpen() ? 45 : 0);
+                plusMark = plus;
                 item.addView(plus, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 42)));
             } else {
                 TabIcon icon = new TabIcon(this, i);
@@ -363,7 +409,10 @@ public class MainActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             item.addView(label);
             Ui.pressable(item);
-            item.setOnClickListener(v -> show(index));
+            item.setOnClickListener(v -> {
+                if (index != TAB_CAPTURE) closePlus();
+                show(index);
+            });
             if (i == TAB_CAPTURE) {
                 item.setOnLongClickListener(v -> {
                     openCapture();

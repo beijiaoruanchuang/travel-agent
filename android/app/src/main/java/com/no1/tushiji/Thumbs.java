@@ -51,10 +51,47 @@ final class Thumbs {
     }
 
     private static Bitmap decode(Context context, InboxStore.Item item, int px) {
+        return decode(() -> Importer.open(context, item), px);
+    }
+
+    /** 安装包 assets 里的图片，读不到时保持空白。 */
+    static void asset(Context context, String name, ImageView view, int px) {
+        final Context app = context.getApplicationContext();
+        final String key = "asset:" + name + ":" + px;
+        view.setTag(key);
+        view.setImageDrawable(null);
+        Bitmap cached = CACHE.get(key);
+        if (cached != null) {
+            view.setImageBitmap(cached);
+            return;
+        }
+        POOL.execute(() -> {
+            Bitmap bmp = decode(() -> app.getAssets().open(name), px);
+            MAIN.post(() -> {
+                if (bmp == null || !key.equals(view.getTag())) return;
+                CACHE.put(key, bmp);
+                view.setImageBitmap(bmp);
+            });
+        });
+    }
+
+    static boolean hasAsset(Context context, String name) {
+        try (InputStream in = context.getAssets().open(name)) {
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private interface Source {
+        InputStream open() throws IOException;
+    }
+
+    private static Bitmap decode(Source source, int px) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
-            try (InputStream in = Importer.open(context, item)) {
+            try (InputStream in = source.open()) {
                 BitmapFactory.decodeStream(in, null, bounds);
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
@@ -64,7 +101,7 @@ final class Thumbs {
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inSampleSize = sample;
-            try (InputStream in = Importer.open(context, item)) {
+            try (InputStream in = source.open()) {
                 return BitmapFactory.decodeStream(in, null, opts);
             }
         } catch (IOException | RuntimeException e) {

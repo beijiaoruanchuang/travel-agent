@@ -193,7 +193,7 @@ final class TripPage {
     static void linkSheet(MainActivity a, Episode e) {
         List<InboxStore.Item> images = a.store.images();
         if (images.isEmpty()) {
-            a.toast("收件箱里还没有照片，先去拾取");
+            a.toast("口袋里还没有照片，先去随手记");
             return;
         }
         List<Long> chosen = new ArrayList<>(a.store.linkedItemIds(e.id));

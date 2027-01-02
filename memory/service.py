@@ -1,10 +1,12 @@
-"""B · Week 1 fake Agent API.
+"""B · In-memory Agent API with deterministic offline post-processing.
 
 An in-memory, dependency-free implementation of the nine internal commands
 ``capture / reconstruct / suggest / revisePlan / correct / undo / learn /
 forget / compose`` plus the async version check.  It is deliberately *fake*:
 
-* no OCR, speech, image or language model is called;
+* no OCR engine, speech, image or language model is called; ``reconstruct``
+  can however post-process supplied OCR chunks and build a rule-based local
+  draft (see ``memory.ocr`` / ``memory.extract``);
 * nothing is persisted (member A owns the inbox / SQLite storage);
 * routes, budgets and plan adoption are not calculated (member C owns them);
 * a composed Work is only a placeholder draft, export is reported as not
@@ -23,10 +25,13 @@ import copy
 from functools import wraps
 from threading import RLock
 import json
+import os
+from pathlib import Path
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
+from .extract import extract_draft
 from .models import (
     ASSET_KINDS,
     CLAIM_FIELDS,
@@ -34,6 +39,9 @@ from .models import (
     EPISODE_STATUSES,
     EVIDENCE_KINDS,
     EVIDENCE_STANCES,
+    FEEDBACK_ACTIONS,
+    FEEDBACK_SCOPES,
+    FEEDBACK_TARGETS,
     HYPOTHESIS_STATUSES,
     INTENT_STATUSES,
     LOCATION_PRECISIONS,
@@ -90,6 +98,7 @@ _CORRECTABLE_FIELDS = {
         "intentIds",
         "assetId",
         "tripId",
+        "placeCandidates",
     },
     "claim": {"value", "status", "field"},
     "intent": {
@@ -161,6 +170,12 @@ class AgentService:
     storage_limit_bytes:
         Optional fake storage budget.  A capture that would exceed it fails
         with ``STORAGE_FULL`` and writes nothing.
+    storage_path:
+        Optional private JSON file for host-side persistence.  When set,
+        every successful write is saved atomically before it is reported;
+        a save failure rolls the command back and raises ``PERSISTENCE_FAILED``.
+        Read-only proposals are not persisted and must be recomputed after a
+        restart.  A corrupt file fails closed instead of being overwritten.
     """
 
     def __init__(
@@ -168,15 +183,21 @@ class AgentService:
         *,
         clock: Callable[[], str] | None = None,
         storage_limit_bytes: int | None = None,
+        storage_path: str | Path | None = None,
     ):
         if storage_limit_bytes is not None and (
             type(storage_limit_bytes) is not int or storage_limit_bytes < 0
         ):
             raise ValueError("storage_limit_bytes must be a nonnegative integer")
+        if storage_path is not None and (
+            not isinstance(storage_path, (str, Path)) or not str(storage_path).strip()
+        ):
+            raise ValueError("storage_path must be a non-empty path or null")
         self._clock = clock or (
             lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
         )
         self._storage_limit_bytes = storage_limit_bytes
+        self._storage_path = str(storage_path) if storage_path is not None else None
         self._lock = RLock()
         self._revision = 0
         self._objects: dict[str, dict[str, dict[str, Any]]] = {
@@ -186,6 +207,7 @@ class AgentService:
         self._proposals: dict[str, dict[str, Any]] = {}
         self._operations: dict[str, dict[str, Any]] = {}
         self._counters: dict[str, int] = defaultdict(int)
+        self._load_state()
         self._handlers = {
             "capture": self._capture,
             "reconstruct": self._reconstruct,
@@ -195,6 +217,7 @@ class AgentService:
             "undo": self._undo,
             "learn": self._learn,
             "forget": self._forget,
+            "feedback": self._feedback,
             "compose": self._compose,
             "applyAsync": self._apply_async,
         }
@@ -234,6 +257,9 @@ class AgentService:
         snapshot = self._snapshot()
         before_objects = copy.deepcopy(self._objects)
         before_jobs = copy.deepcopy(self._jobs)
+        before_operations = (
+            copy.deepcopy(self._operations) if self._storage_path else None
+        )
         try:
             outcome = self._handlers[command](payload)
         except BaseException:
@@ -275,6 +301,16 @@ class AgentService:
             "revisionAfter": self._revision,
             "undone": False,
         }
+        if command not in _READ_ONLY_COMMANDS and self._storage_path:
+            try:
+                self._persist()
+            except Exception as exc:
+                self._restore(snapshot)
+                self._operations = before_operations or {}
+                raise AgentError(
+                    "PERSISTENCE_FAILED",
+                    "state was not saved; the command was rolled back",
+                ) from exc
         return result
 
     def apply_async_result(self, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -315,6 +351,8 @@ class AgentService:
                 item["endAt"] = episode["endAt"]
             if episode.get("timezone") is not None:
                 item["timezone"] = episode["timezone"]
+            if episode.get("placeCandidates"):
+                item["placeCandidates"] = list(episode["placeCandidates"])
             if episode["assetId"] is not None:
                 episode_assets.add(episode["assetId"])
             episodes.append(item)
@@ -328,10 +366,41 @@ class AgentService:
         return {
             "version": 1,
             "tripId": trip_id,
+            "revision": self._revision,
             "city": city,
             "assets": assets,
             "episodes": episodes,
         }
+
+    @_serialized
+    def get_operation(self, operation_id: str, *, owner: str = "local") -> dict[str, Any] | None:
+        """Return a stored operation result for an idempotent adapter replay."""
+        record = self._operations.get(operation_id)
+        if record is None:
+            return None
+        stored = record.get("result", {})
+        # Results do not carry owner; the operation id is per-owner namespace
+        # in practice, and the adapter only looks up ids it generated.
+        if not isinstance(stored, dict):
+            return None
+        return copy.deepcopy(stored)
+
+    @_serialized
+    def list_objects(self, collection: str, *, owner: str = "local") -> list[dict[str, Any]]:
+        """Return copies of one collection visible to the owner."""
+        if collection == "jobs":
+            return [
+                copy.deepcopy(record)
+                for record in self._jobs.values()
+                if record.get("owner", "local") == owner
+            ]
+        if collection not in self._objects:
+            raise AgentError("INVALID_REQUEST", f"unknown collection: {collection}")
+        return [
+            copy.deepcopy(record)
+            for record in self._objects[collection].values()
+            if record.get("owner", "local") == owner
+        ]
 
     @_serialized
     def get(self, collection: str, object_id: str, *, owner: str = "local") -> dict[str, Any]:
@@ -840,16 +909,140 @@ class AgentService:
         if not isinstance(source_ids, list) or not source_ids:
             raise AgentError("INVALID_REQUEST", "sourceIds must be a non-empty list")
         proposals = payload.get("proposals")
-        if not isinstance(proposals, list):
-            raise AgentError("INVALID_REQUEST", "proposals must be a list")
-        return self._apply_reconstruct(
+        ocr_chunks = payload.get("ocrChunks")
+        draft = None
+        if proposals is None:
+            draft = self._local_draft(
+                owner=owner,
+                source_ids=source_ids,
+                trip_id=payload.get("tripId"),
+                requested_asset_ids=payload.get("assetIds"),
+                ocr_chunks=ocr_chunks,
+                place_hints=payload.get("placeHints"),
+            )
+            proposals = draft["proposals"]
+            intents = payload.get("intents", draft["intents"])
+        else:
+            if not isinstance(proposals, list):
+                raise AgentError("INVALID_REQUEST", "proposals must be a list")
+            intents = payload.get("intents")
+        outcome = self._apply_reconstruct(
             owner=owner,
             source_ids=source_ids,
             proposals=proposals,
             trip_id=payload.get("tripId"),
             requested_asset_ids=payload.get("assetIds"),
-            intents=payload.get("intents"),
+            intents=intents,
         )
+        if draft is not None:
+            outcome["data"]["ocr"] = copy.deepcopy(draft["ocr"])
+            outcome["data"]["excluded"] = copy.deepcopy(draft["excluded"])
+            outcome["data"]["cityHints"] = copy.deepcopy(draft["cityHints"])
+            outcome["data"]["bookmarkOnly"] = draft["bookmarkOnly"]
+            outcome["unknowns"] = copy.deepcopy(draft["unknowns"]) + outcome["unknowns"]
+        elif ocr_chunks is not None:
+            # Explicit proposals may still supply raw OCR for the response and
+            # locator layer; results are not applied twice.
+            from .ocr import postprocess_ocr
+
+            try:
+                outcome["data"]["ocr"] = postprocess_ocr(ocr_chunks)
+            except ValueError as exc:
+                raise AgentError("INVALID_OCR", str(exc)) from exc
+        return outcome
+
+    def _local_draft(
+        self,
+        *,
+        owner: str,
+        source_ids: list[Any],
+        trip_id: Any,
+        requested_asset_ids: Any,
+        ocr_chunks: Any,
+        place_hints: Any,
+    ) -> dict[str, Any]:
+        """Load selected sources and run the deterministic offline extractor."""
+        sources: list[dict[str, Any]] = []
+        for source_id in source_ids:
+            if not isinstance(source_id, str) or not source_id:
+                raise AgentError("INVALID_REQUEST", "sourceIds must be strings")
+            source = self._objects["sources"].get(source_id)
+            if source is None or source.get("owner") != owner:
+                raise AgentError(
+                    "SOURCE_NOT_IN_INPUT",
+                    f"source does not belong to this input: {source_id}",
+                    {"sourceId": source_id},
+                )
+            if source.get("status") in ("deleted", "missing", "unreadable"):
+                raise AgentError(
+                    "SOURCE_UNAVAILABLE", f"source is not readable: {source_id}",
+                    {"sourceId": source_id},
+                )
+            if trip_id is not None and source.get("tripId") not in (None, trip_id):
+                raise AgentError("SOURCE_TRIP_MISMATCH", "a source belongs to another trip")
+            sources.append(source)
+        assets: dict[str, dict[str, Any]] = {}
+        for source in sources:
+            for asset_id in source.get("assetIds", []):
+                asset = self._objects["assets"].get(asset_id)
+                if (
+                    asset is not None
+                    and asset.get("owner") == owner
+                    and asset.get("status") == "available"
+                ):
+                    assets[asset_id] = asset
+        if requested_asset_ids is not None:
+            if not isinstance(requested_asset_ids, list):
+                raise AgentError("INVALID_REQUEST", "assetIds must be a list")
+            requested = set(requested_asset_ids)
+            for asset_id in requested:
+                if asset_id not in assets:
+                    raise AgentError(
+                        "ASSET_NOT_IN_INPUT",
+                        f"asset is not part of this input: {asset_id}",
+                        {"assetId": asset_id},
+                    )
+            assets = {aid: asset for aid, asset in assets.items() if aid in requested}
+        chunks = copy.deepcopy(ocr_chunks) if isinstance(ocr_chunks, list) else ocr_chunks
+        if isinstance(chunks, list):
+            source_set = {s.get("sourceId") for s in sources}
+            for chunk in chunks:
+                if not isinstance(chunk, Mapping):
+                    continue
+                if chunk.get("sourceId") is None and len(sources) == 1:
+                    chunk["sourceId"] = sources[0].get("sourceId")
+                chunk_source = chunk.get("sourceId")
+                if chunk_source is not None and chunk_source not in source_set:
+                    raise AgentError(
+                        "SOURCE_NOT_IN_INPUT",
+                        f"OCR chunk source is not part of this input: {chunk_source}",
+                    )
+                chunk_asset = chunk.get("assetId")
+                if chunk_asset is not None and chunk_asset not in assets:
+                    raise AgentError(
+                        "ASSET_NOT_IN_INPUT",
+                        f"OCR chunk asset is not part of this input: {chunk_asset}",
+                    )
+                if chunk.get("assetId") is None and isinstance(chunk_source, str):
+                    source = next(
+                        (s for s in sources if s.get("sourceId") == chunk_source), None
+                    )
+                    if source is not None:
+                        image_assets = [
+                            aid for aid in source.get("assetIds", [])
+                            if assets.get(aid, {}).get("kind") == "image"
+                        ]
+                        if len(image_assets) == 1:
+                            chunk["assetId"] = image_assets[0]
+        try:
+            return extract_draft(
+                sources,
+                assets,
+                ocr_chunks=chunks,
+                place_hints=place_hints,
+            )
+        except ValueError as exc:
+            raise AgentError("INVALID_OCR", str(exc)) from exc
 
     def _apply_async(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         self._require_base(payload)
@@ -893,16 +1086,38 @@ class AgentService:
                 "nextActions": [],
             }
         proposals = payload.get("proposals")
-        if not isinstance(proposals, list):
-            raise AgentError("INVALID_REQUEST", "proposals must be a list")
+        draft = None
+        job_trip = payload.get("tripId", job.get("tripId"))
+        job_sources = list(job.get("sourceIds", []))
+        if proposals is None:
+            draft = self._local_draft(
+                owner=owner,
+                source_ids=job_sources,
+                trip_id=job_trip,
+                requested_asset_ids=None,
+                ocr_chunks=payload.get("ocrChunks"),
+                place_hints=payload.get("placeHints"),
+            )
+            proposals = draft["proposals"]
+            intents = payload.get("intents", draft["intents"])
+        else:
+            if not isinstance(proposals, list):
+                raise AgentError("INVALID_REQUEST", "proposals must be a list")
+            intents = payload.get("intents")
         outcome = self._apply_reconstruct(
             owner=owner,
-            source_ids=list(job.get("sourceIds", [])),
+            source_ids=job_sources,
             proposals=proposals,
-            trip_id=payload.get("tripId", job.get("tripId")),
+            trip_id=job_trip,
             requested_asset_ids=None,
-            intents=payload.get("intents"),
+            intents=intents,
         )
+        if draft is not None:
+            outcome["data"]["ocr"] = copy.deepcopy(draft["ocr"])
+            outcome["data"]["excluded"] = copy.deepcopy(draft["excluded"])
+            outcome["data"]["cityHints"] = copy.deepcopy(draft["cityHints"])
+            outcome["data"]["bookmarkOnly"] = draft["bookmarkOnly"]
+            outcome["unknowns"] = copy.deepcopy(draft["unknowns"]) + outcome["unknowns"]
         job["status"] = "done"
         job["attempts"] = job.get("attempts", 0) + 1
         job["error"] = None
@@ -987,9 +1202,10 @@ class AgentService:
                 aid: asset for aid, asset in available_assets.items() if aid in requested_set
             }
 
-        # Assets already used by a primary episode in the same trip are
-        # treated as duplicate photos, not new experiences.
-        used_assets: dict[str, str] = {}
+        # A repeated photo with the same place is a duplicate experience.  A
+        # screenshot that mentions several different places is *not* a
+        # duplicate: the same asset may support more than one candidate.
+        used_assets: dict[tuple[str | None, str], str] = {}
         for episode in self._objects["episodes"].values():
             if episode.get("owner") != owner:
                 continue
@@ -999,7 +1215,9 @@ class AgentService:
                 continue
             if trip_id is None and episode.get("tripId") is not None:
                 continue
-            used_assets.setdefault(episode["assetId"], episode["episodeId"])
+            used_assets.setdefault(
+                (episode["assetId"], episode.get("place", "")), episode["episodeId"]
+            )
 
         planned_episodes: list[dict[str, Any]] = []
         planned_claims: list[dict[str, Any]] = []
@@ -1057,15 +1275,29 @@ class AgentService:
                     "INVALID_PROPOSAL", f"unsupported statusHint: {status_hint}",
                     {"proposalIndex": proposal_index}
                 )
-            primary_asset = proposal.get("assetId")
-            if primary_asset is None:
+            if "assetId" in proposal:
+                # An explicit null keeps a text-only experience without
+                # inventing a primary media asset.
+                primary_asset = proposal.get("assetId")
+            else:
                 primary_asset = choose_primary_asset()
-            if primary_asset is None or primary_asset not in available_assets:
+            if primary_asset is not None and primary_asset not in available_assets:
                 raise AgentError(
                     "ASSET_NOT_IN_INPUT",
-                    "episode must reference a primary asset from this input",
+                    f"asset is not part of this input: {primary_asset}",
                     {"proposalIndex": proposal_index, "assetId": primary_asset},
                 )
+            place_candidates = proposal.get("placeCandidates")
+            if place_candidates is not None:
+                if not isinstance(place_candidates, list) or not all(
+                    isinstance(item, str) and item.strip() for item in place_candidates
+                ):
+                    raise AgentError(
+                        "INVALID_PROPOSAL",
+                        "placeCandidates must be a list of non-empty strings",
+                        {"proposalIndex": proposal_index},
+                    )
+                place_candidates = list(dict.fromkeys(item.strip() for item in place_candidates))
             claims = proposal.get("claims") or []
             if not isinstance(claims, list):
                 raise AgentError("INVALID_PROPOSAL", "claims must be a list",
@@ -1083,13 +1315,15 @@ class AgentService:
                     {"proposalIndex": proposal_index},
                 )
             # Keep different original words even when the same photo is shared
-            # twice: collapse only identical primary-asset proposals.
-            if primary_asset in used_assets:
+            # twice: collapse only identical (asset, place) proposals.
+            duplicate_key = (primary_asset, place) if primary_asset is not None else None
+            if duplicate_key is not None and duplicate_key in used_assets:
                 duplicates.append(
                     {
                         "proposalIndex": proposal_index,
                         "assetId": primary_asset,
-                        "duplicateOf": used_assets[primary_asset],
+                        "place": place,
+                        "duplicateOf": used_assets[duplicate_key],
                     }
                 )
                 continue
@@ -1152,6 +1386,7 @@ class AgentService:
                         {"proposalIndex": proposal_index, "claimIndex": claim_index},
                     )
                 claim_evidence_ids: list[str] = []
+                claim_confidences: list[float] = []
                 claim_source_ids: set[str] = set()
                 claim_id = claim.get("claimId")
                 if claim_id is not None:
@@ -1255,6 +1490,16 @@ class AgentService:
                             "INVALID_EVIDENCE", f"{kind} evidence needs an asset or snippet",
                             {"proposalIndex": proposal_index},
                         )
+                    evidence_confidence = evidence.get("confidence")
+                    if evidence_confidence is not None:
+                        if (
+                            type(evidence_confidence) not in (int, float)
+                            or not 0 <= evidence_confidence <= 1
+                        ):
+                            raise AgentError(
+                                "INVALID_EVIDENCE",
+                                "confidence must be between 0 and 1",
+                            )
                     evidence_id = evidence.get("evidenceId")
                     if evidence_id is not None:
                         if evidence_id in self._objects["evidence"] or evidence_id in planned_ids:
@@ -1278,6 +1523,9 @@ class AgentService:
                         "confirmation": "candidate",
                         "revision": 0,
                     }
+                    if evidence_confidence is not None:
+                        evidence_record["confidence"] = float(evidence_confidence)
+                        claim_confidences.append(float(evidence_confidence))
                     planned_evidence.append(evidence_record)
                     claim_evidence_ids.append(evidence_id)
                     claim_source_ids.add(evidence_source_id)
@@ -1289,6 +1537,15 @@ class AgentService:
                         has_media_support = True
                     if field == "booking" and kind == "order" and stance == "supports":
                         has_booking_evidence = True
+                claim_confidence = claim.get("confidence")
+                if claim_confidence is not None:
+                    if type(claim_confidence) not in (int, float) or not 0 <= claim_confidence <= 1:
+                        raise AgentError(
+                            "INVALID_PROPOSAL",
+                            "claim confidence must be between 0 and 1",
+                        )
+                elif claim_confidences:
+                    claim_confidence = min(claim_confidences)
                 claim_record = {
                     "claimId": claim_id,
                     "owner": owner,
@@ -1300,6 +1557,8 @@ class AgentService:
                     "status": "candidate",
                     "revision": 0,
                 }
+                if claim_confidence is not None:
+                    claim_record["confidence"] = float(claim_confidence)
                 planned_claims.append(claim_record)
                 episode_claim_records.append(claim_record)
                 episode_claim_ids.append(claim_id)
@@ -1353,8 +1612,11 @@ class AgentService:
                 "duplicateGroup": None,
                 "revision": 0,
             }
+            if place_candidates:
+                episode_record["placeCandidates"] = place_candidates
             planned_episodes.append(episode_record)
-            used_assets[primary_asset] = episode_id
+            if duplicate_key is not None:
+                used_assets[duplicate_key] = episode_id
 
         if intents is not None:
             if not isinstance(intents, list):
@@ -1499,6 +1761,15 @@ class AgentService:
                         "id": episode["episodeId"],
                         "field": "status",
                         "reason": "预约/计划不等于到访，保留为 planned",
+                    }
+                )
+            if len(episode.get("placeCandidates", [])) > 1:
+                unknowns.append(
+                    {
+                        "type": "episode",
+                        "id": episode["episodeId"],
+                        "field": "place",
+                        "reason": "同名地点/分店候选未定位，导航前需确认具体分支",
                     }
                 )
         for conflict in conflicts:
@@ -2097,6 +2368,18 @@ class AgentService:
                 self._validate_ref_list("intents", values["intentIds"], owner, "intentIds")
             if "assetId" in values and values["assetId"] is not None:
                 self._get("assets", values["assetId"], owner)
+            if "placeCandidates" in values:
+                candidates = values["placeCandidates"]
+                if not isinstance(candidates, list) or not all(
+                    isinstance(item, str) and item.strip() for item in candidates
+                ):
+                    raise AgentError(
+                        "INVALID_REQUEST",
+                        "placeCandidates must be a list of non-empty strings",
+                    )
+                values["placeCandidates"] = list(dict.fromkeys(
+                    item.strip() for item in candidates
+                ))
             if "tripId" in values and values["tripId"] is not None and not isinstance(
                 values["tripId"], str
             ):
@@ -2616,6 +2899,124 @@ class AgentService:
         }
 
     # ------------------------------------------------------------------
+    # Command: feedback
+    # ------------------------------------------------------------------
+    def _feedback(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Record only what the user was actually shown or chose.
+
+        Feedback is scoped to the current work by default.  Cross-work rules
+        need an explicit user directive; no long-term Hypothesis is enabled
+        merely because a work was edited.
+        """
+        self._require_base(payload)
+        owner = self._owner(payload)
+        target_type = payload.get("targetType")
+        if target_type not in FEEDBACK_TARGETS:
+            raise AgentError("INVALID_REQUEST", f"unsupported targetType: {target_type}")
+        target_id = payload.get("targetId")
+        if not isinstance(target_id, str) or not target_id:
+            raise AgentError("INVALID_REQUEST", "targetId is required")
+        external_target = payload.get("externalTarget", False)
+        if type(external_target) is not bool:
+            raise AgentError("INVALID_REQUEST", "externalTarget must be a boolean")
+        if external_target and target_type not in ("work", "recommendation"):
+            raise AgentError(
+                "INVALID_REQUEST",
+                "externalTarget is only for host-side work/recommendation ids",
+            )
+        if target_type == "recommendation" or (external_target and target_type == "work"):
+            # The creative zine keeps its Work in browser/IndexedDB and sends
+            # the user's actual choice here; the id is opaque but owner-scoped.
+            target_record = None
+        else:
+            target_record = self._get(_TARGET_COLLECTIONS[target_type], target_id, owner)
+        action = payload.get("action")
+        if action not in FEEDBACK_ACTIONS:
+            raise AgentError("INVALID_REQUEST", f"unsupported action: {action}")
+        reason = payload.get("reason", "")
+        if not isinstance(reason, str):
+            raise AgentError("INVALID_REQUEST", "reason must be a string")
+        presented_ids = payload.get("presentedIds") or []
+        if not isinstance(presented_ids, list) or not all(
+            isinstance(item, str) for item in presented_ids
+        ):
+            raise AgentError("INVALID_REQUEST", "presentedIds must be a list of ids")
+        if action in ("reject", "replace") and not presented_ids:
+            raise AgentError(
+                "MISSING_PRESENTED_IDS",
+                "只能拒绝/替换已被展示过的候选；presentedIds 不能为空",
+            )
+        before = payload.get("before")
+        after = payload.get("after")
+        for value in (before, after):
+            if isinstance(value, str) and presented_ids and value not in presented_ids:
+                raise AgentError(
+                    "NOT_PRESENTED",
+                    f"candidate was not presented to the user: {value}",
+                    {"value": value},
+                )
+        scope = payload.get("scope", "current_work")
+        if scope not in FEEDBACK_SCOPES:
+            raise AgentError("INVALID_SCOPE", f"unsupported scope: {scope}")
+        explicit = payload.get("explicit", False)
+        if type(explicit) is not bool:
+            raise AgentError("INVALID_REQUEST", "explicit must be a boolean")
+        if scope == "global" and not explicit:
+            raise AgentError(
+                "EXPLICIT_REQUIRED",
+                "跨作品规则需要用户明确说“以后都这样”",
+            )
+        revision = self._bump()
+        feedback_id = self._next_id("feedback")
+        feedback = {
+            "feedbackId": feedback_id,
+            "owner": owner,
+            "targetType": target_type,
+            "targetId": target_id,
+            "action": action,
+            "reason": reason,
+            "before": copy.deepcopy(before),
+            "after": copy.deepcopy(after),
+            "presentedIds": list(dict.fromkeys(presented_ids)),
+            "scope": scope,
+            "operationId": payload["operationId"],
+            "undone": False,
+            "revision": revision,
+        }
+        if target_record is not None and "revision" in target_record:
+            feedback["targetRevision"] = target_record["revision"]
+        context = payload.get("context")
+        if context is not None:
+            if not isinstance(context, Mapping):
+                raise AgentError("INVALID_REQUEST", "context must be an object")
+            feedback["context"] = copy.deepcopy(dict(context))
+        self._objects["feedbacks"][feedback_id] = feedback
+        unknowns: list[dict[str, Any]] = []
+        if scope == "current_work":
+            unknowns.append(
+                {
+                    "type": "feedback",
+                    "id": feedback_id,
+                    "field": "scope",
+                    "reason": "仅影响当前作品，不形成长期偏好",
+                }
+            )
+        elif scope == "candidate_understanding":
+            unknowns.append(
+                {
+                    "type": "feedback",
+                    "id": feedback_id,
+                    "field": "scope",
+                    "reason": "仅为候选理解依据，需用户再次确认后才能启用",
+                }
+            )
+        return {
+            "data": {"feedback": copy.deepcopy(feedback)},
+            "unknowns": unknowns,
+            "nextActions": ["learn"] if scope == "global" else [],
+        }
+
+    # ------------------------------------------------------------------
     # Command: compose
     # ------------------------------------------------------------------
     def _compose(self, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -2808,6 +3209,91 @@ class AgentService:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+    def _state_payload(self) -> dict[str, Any]:
+        return {
+            "schema": 1,
+            "revision": self._revision,
+            "objects": self._objects,
+            "jobs": self._jobs,
+            "proposals": self._proposals,
+            "operations": self._operations,
+            "counters": dict(self._counters),
+        }
+
+    def _load_state(self) -> None:
+        if not self._storage_path:
+            return
+        path = Path(self._storage_path)
+        if not path.exists():
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"cannot read persisted memory state: {exc}") from exc
+        if not isinstance(data, dict) or data.get("schema") != 1:
+            raise ValueError("invalid persisted memory state schema")
+        revision = data.get("revision")
+        objects = data.get("objects")
+        jobs = data.get("jobs")
+        proposals = data.get("proposals")
+        operations = data.get("operations")
+        counters = data.get("counters", {})
+        if type(revision) is not int or revision < 0:
+            raise ValueError("invalid persisted revision")
+        if not isinstance(objects, dict) or any(
+            name not in objects or not isinstance(objects[name], dict)
+            for name in _OBJECT_TYPES
+        ):
+            raise ValueError("invalid persisted object collections")
+        if any(not isinstance(collection, dict) for collection in objects.values()):
+            raise ValueError("invalid persisted object collection")
+        if not isinstance(jobs, dict) or not isinstance(proposals, dict) or not isinstance(operations, dict):
+            raise ValueError("invalid persisted runtime collections")
+        if not isinstance(counters, dict) or any(
+            not isinstance(key, str) or type(value) is not int or value < 0
+            for key, value in counters.items()
+        ):
+            raise ValueError("invalid persisted counters")
+        self._revision = revision
+        self._objects = {
+            name: copy.deepcopy(objects.get(name, {})) for name in _OBJECT_TYPES
+        }
+        for name in _OBJECT_TYPES:
+            if any(
+                not isinstance(object_id, str) or not isinstance(record, dict)
+                for object_id, record in self._objects[name].items()
+            ):
+                raise ValueError(f"invalid persisted records in {name}")
+        self._jobs = copy.deepcopy(jobs)
+        self._proposals = copy.deepcopy(proposals)
+        self._operations = copy.deepcopy(operations)
+        self._counters = defaultdict(int, {key: int(value) for key, value in counters.items()})
+
+    def _persist(self) -> None:
+        if not self._storage_path:
+            return
+        path = Path(self._storage_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            with temporary.open("w", encoding="utf-8") as handle:
+                json.dump(
+                    self._state_payload(),
+                    handle,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        except Exception:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
     def _now(self) -> str:
         return str(self._clock())
 

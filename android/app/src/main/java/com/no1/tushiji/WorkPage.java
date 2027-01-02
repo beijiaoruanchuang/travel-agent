@@ -36,7 +36,8 @@ final class WorkPage {
         cover.addView(Ui.text(c, "私人回忆", 22, Ui.INK, true), Ui.wrapWidth(c, 8, 0));
         cover.addView(Ui.note(c, "仅自己可见 · 草稿"));
         Ui.pressable(cover);
-        cover.setOnClickListener(v -> mine(a, visited));
+        cover.setOnClickListener(v -> ZineActivity.open(a, false));
+        cover.setOnLongClickListener(v -> { mine(a, visited); return true; });
         page.addView(cover, Ui.wrapWidth(c, 16, 0));
 
         LinearLayout heading = Ui.row(c);
@@ -46,17 +47,18 @@ final class WorkPage {
         page.addView(heading, Ui.wrapWidth(c, 16, 4));
         LinearLayout shelf = Ui.row(c);
         // 五本一样大。虚线书脊是还没接入的版式。
-        shelf.addView(spine(c, "私\n人\n小\n册", Ui.CLAY, () -> mine(a, visited)), slot(c));
-        shelf.addView(spine(c, "朋\n友\n清\n单", Ui.BLUE, () -> friends(a)), slot(c));
+        shelf.addView(spine(c, "私\n人\n小\n册", Ui.CLAY, () -> ZineActivity.open(a, false)), slot(c));
+        shelf.addView(spine(c, "朋\n友\n攻\n略", Ui.BLUE, () -> ZineActivity.launch(a, "#guide")), slot(c));
         shelf.addView(later(a, "十\n个\n瞬\n间", Ui.OCHRE, "十个瞬间"), slot(c));
-        shelf.addView(later(a, "九\n宫\n格", Ui.PLUM, "九宫格"), slot(c));
+        shelf.addView(spine(c, "九\n宫\n格", Ui.PLUM, () -> ZineActivity.open(a, true)), slot(c));
         shelf.addView(later(a, "明\n信\n片", Ui.MOSS, "手绘明信片"), slot(c));
         page.addView(shelf);
         View board = new View(c);
-        board.setBackground(Ui.rough(c, 0xff9a7653, Ui.INK, 3));
+        board.setBackground(Ui.rough(c, Ui.KRAFT, Ui.INK, 3));
         page.addView(board, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(c, 12)));
-        page.addView(Ui.note(c, "实色的可以打开，虚线的版式还没接入。"), Ui.wrapWidth(c, 8, 0));
+        page.addView(Ui.note(c, "点封面编辑小刊，长按查看到访手记。"), Ui.wrapWidth(c, 8, 0));
 
+        page.addView(Ui.secondary(c, "核对公开范围与分享清单", () -> friends(a)), Ui.wrapWidth(c, 10, 0));
         if (a.fromBridge) {
             page.addView(Ui.secondary(c, "让记忆服务排一版草稿",
                 () -> a.memory("compose", result -> draft(a, result), "audience", "friends")),
@@ -68,7 +70,7 @@ final class WorkPage {
     private static TextView spine(Context c, String name, int color, Runnable action) {
         TextView t = Ui.text(c, name, 15, Ui.ON, true);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Ui.rough(c, color, Ui.INK, 3));
+        t.setBackground(Ui.rough(c, color, Ui.INK, Ui.HAND));
         Ui.pressable(t);
         t.setOnClickListener(v -> action.run());
         return t;
@@ -84,7 +86,7 @@ final class WorkPage {
 
     private static TextView later(MainActivity a, String name, int color, String format) {
         TextView t = spine(a, name, color, () -> a.toast(format + "版式还没有接入"));
-        t.setBackground(Ui.rough(a, Ui.tint(color, 0.22f), color, 3).dashed());
+        t.setBackground(Ui.rough(a, Ui.tint(color, 0.22f), color, Ui.HAND).dashed());
         t.setTextColor(Ui.MUTED);
         t.setContentDescription(format + "，还没有接入");
         return t;
@@ -98,7 +100,7 @@ final class WorkPage {
                 box.addView(Ui.heading(a, e.place), Ui.wrapWidth(a, 8, 0));
                 if (e.privateNote != null && !e.privateNote.isEmpty()) box.addView(Ui.note(a, e.privateNote));
             }
-            box.addView(Ui.note(a, "小册排版还没有接入，这里只列已到访的经历。"), Ui.wrapWidth(a, 16, 0));
+            box.addView(Ui.note(a, "只列已到访的经历。"), Ui.wrapWidth(a, 16, 0));
             return box;
         }, false);
     }
@@ -143,7 +145,7 @@ final class WorkPage {
                 box.addView(Ui.note(a, "没有可生成的内容：需要已到访且允许公开的经历。"));
                 return box;
             }
-            box.addView(Ui.note(a, "占位版式，导出尚未接入。"));
+            box.addView(Ui.primary(a, "按当前公开范围编辑攻略", () -> ZineActivity.launch(a, "#guide")));
             JSONArray pages = work.optJSONArray("pages");
             for (int i = 0; pages != null && i < pages.length(); i++) {
                 JSONArray layers = pages.optJSONObject(i).optJSONArray("layers");
