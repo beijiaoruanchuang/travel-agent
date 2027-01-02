@@ -19,7 +19,8 @@
 - Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
 - Android 与 B、C 模块联调：运行 `python -m routes.desktop_bridge --port 8787`，真机执行 `adb reverse tcp:8787 tcp:8787`，见 [联调接口](contracts/app-bridge.md)。界面风格见 [taste/tushiji](taste/tushiji/index.html)。
 - Windows 上项目路径含中文时，Android 单元测试会报 ClassNotFoundException，请复制到纯英文路径后运行。
-- 未连接电脑时 Android 显示本地合成样例。Python 提供独立的证据引用检查、时间预算、分享过滤及私有分镜函数；`memory/` 另提供 B 第 1 周的数据模型与 9 个内存假接口（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）。尚未接通客户端持久化、真实 OCR/模型、地图路线或正式排版渲染，`compose` 仅占位页、导出未连接；详见 [memory/README.md](memory/README.md) 与 [Agent API](contracts/agent-api-v1.md)。
+- Android 作品页已接入私人小刊、九宫格与朋友攻略。Android 与 B、C 模块联调可运行 `python -m routes.desktop_bridge --port 8787`，真机执行 `adb reverse tcp:8787 tcp:8787`，见 [联调接口](contracts/app-bridge.md)。照片理解调试另见 [创作说明](creative/README.md)。
+- Python 侧提供 B 的证据检查、Agent 接口、OCR 与离线草稿、可选持久化和硅基流动适配器，以及创作偏好桥接与验收。云端模型与 Android 真机联调仍需实测。详见 [memory/README.md](memory/README.md)、[Agent API](contracts/agent-api-v1.md) 与 [B 后续交付说明](docs/成员B后续交付说明.md)。
 
 ## 阅读顺序
 
