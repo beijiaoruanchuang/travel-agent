@@ -1,4 +1,27 @@
 *{box-sizing:border-box}
+#body .insights{width:100%;min-width:0;font-size:13px;line-height:1.6;text-align:left;overflow-wrap:anywhere}
+#body .observed>div{min-width:0}
+#body .insights .on{background:#24594c;color:white}
+#body .insights .less{background:#f5dac9;color:#893c26}
+#body .insights .film button{flex:none}
+.insights small{color:#56695d;font-size:11px}
+.insights .film{display:flex;gap:5px;overflow:auto;margin:14px 0;padding:3px}
+.insights .film button{padding:0;border-radius:3px}
+.film canvas,.pick canvas{width:54px;height:57px;object-fit:cover;display:block}
+.film .focus{outline:2px solid #255848;outline-offset:1px}
+.observed,.pick{display:flex;gap:14px;align-items:center}
+.observed>canvas{width:38%;height:154px;object-fit:contain;background:#eeece4}
+.insights p{margin:8px 0}
+.insights button{padding:6px 10px;margin:2px 0;font-size:12px}
+.insights .on,.observed button{background:#dbe6db;color:#224d40}
+.insights .less,.insights .notice{color:#a54d38}
+.insights .less{background:#f4ded3}
+.insights input:not([type=checkbox]){width:100%;margin:8px 0;padding:10px;border:1px solid #ccc;background:white;border-radius:5px}
+.insights summary{cursor:pointer;color:#24594c;font-weight:bold}
+.insights .cloud,.insights .prediction{margin-top:12px;border-top:1px solid #dadbd2;padding-top:10px}
+.insights .pick{white-space:pre-line;margin-bottom:12px}
+.insights .tags{color:#8b603f;font-size:12px}
+@media(max-width:470px){body main .modes button{font-size:12px;padding-inline:4px!important}body main .modes{gap:0;flex-wrap:wrap}}
 body{margin:0;color:#242925;background:#edece6;font:14px "Microsoft YaHei",sans-serif}
 header,.row,nav,section,footer{display:flex;align-items:center;justify-content:center}
 header{height:68px;background:#faf9f5;padding:0 4vw;gap:16px;border-bottom:1px solid #dddcd5}
@@ -82,4 +105,63 @@ section>#next{left:auto;right:-6px}
 .page canvas{width:min(84vw,44dvh)}
 footer{padding:4px;flex-wrap:wrap}
 nav{gap:6px}
+}
+#social{margin:auto;max-width:990px}
+.squares{position:relative;margin:auto;width:min(91vw,55vh,540px);box-shadow:0 12px 30px #3e302124}
+.squares canvas,.proof{display:block;width:100%}
+.squares button{position:absolute;border-radius:0;color:white;text-shadow:0 1px 4px #222;display:flex;align-items:flex-start;justify-content:flex-end}
+.squares button:hover{background:#fffae610;outline:2px solid white}
+.options{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap;margin:13px auto}
+.options .selected{background:#d0dace;color:#20483d}
+.options input{width:44%;padding:0;accent-color:#24594c}
+.options span,details{color:#59665c;font-size:13px}
+summary{cursor:pointer}
+.itinerary{overflow:hidden;background:#fbf6e8;text-align:left;box-shadow:1px 8px 21px #3e302115}
+.itinerary small{font:12px Georgia;color:#994f36;letter-spacing:1px}
+.itinerary h2{font:clamp(26px,4vw,37px) SimSun,serif;color:#244638;margin:16px 0;overflow-wrap:anywhere}
+.itinerary canvas{width:100%;display:block}
+.guideLayout{display:grid;grid-template-columns: .87fr 1.13fr;gap:32px;text-align:left;padding:0 12px}
+.guideLeft{align-self:start;position:sticky;top:16px}
+.guideHead{padding:7%}
+.guideHead b{display:block;color:#974428;font-weight:400;font-size:13px;margin-top:15px}
+.guideHead button{padding:9px 0;text-decoration:underline;text-underline-offset:4px}
+.guideHead .prep{border-top:1px solid #ded4c4;padding-top:10px;font-size:13px}
+.guideDay,.placeHeading,.placeOps{display:flex;gap:12px;align-items:center}
+.guideDay{justify-content:space-between;color:#8c3a23;padding:14px 0;font:14px Georgia,serif;border-top:1px solid}
+.guideDay b{letter-spacing:2px}
+.placeCard{padding:20px 24px 8px;background:#fffdf8;margin-bottom:15px;box-shadow:0 3px 10px #4132210b}
+.placeHeading{margin-bottom:10px;overflow-wrap:anywhere}
+.placeHeading span{margin-left:auto;font-size:13px;white-space:nowrap}
+.placeHeading i{font:italic 24px Georgia;color:#a4472e}
+.placeHeading strong{font:24px SimSun,serif;color:#173e34}
+.placeCard canvas{float:right;width:24%;margin:0 0 10px 16px}
+.placeCard p{white-space:pre-line;color:#363c32}
+.placeCard .alt{font-size:13px;color:#795949}
+.placeOps{clear:both;gap:0;border-top:1px solid #edeae3;margin-top:12px}
+.placeOps button{padding:11px 10px;color:#345d50;font-size:13px}
+.placeOps button:last-child{margin-left:auto;color:#886455}
+.guideLayout+.options{background:#fffef9;border-radius:32px;width:fit-content;padding:5px;box-shadow:0 4px 22px #44342621}
+.editorField{width:100%;color:#465949;font-size:13px}
+.editorField input,.editorField textarea{display:block;margin-top:6px}
+.editorField input[type=checkbox]{display:inline;width:auto}
+.editorField input[type=range]{accent-color:#24594c;padding:0}
+.emptyGuide{padding:15px;background:#fffcf7}
+.cropView{width:100%;max-height:38vh;object-fit:contain;touch-action:none;cursor:grab}
+.sequence{width:100%;display:flex;align-items:center;gap:6px;padding-bottom:9px;border-bottom:1px solid #dfddd6}
+.sequence canvas{width:22%;display:block}
+.sequence span{margin-left:auto}
+.sequence button{padding:10px}
+@media(max-width:760px){
+ .guideLayout{display:block;padding:0 5px}
+ .guideLeft{position:static;margin-bottom:22px}
+ .guideHead{padding:20px}
+ .placeCard{padding:16px 16px 4px}
+ .placeHeading strong{font-size:21px}
+ .options button{white-space:nowrap}
+}
+@media(max-width:480px){
+ .modes{gap:0;justify-content:space-evenly}
+ .modes button{padding-inline:5px!important}
+ .options button{padding-inline:9px}
+ .options{margin:9px auto}
 }

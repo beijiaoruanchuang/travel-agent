@@ -17,7 +17,10 @@
 
 - Python 3.12，无第三方依赖。根目录运行 `python -m unittest discover -s tests -v`。
 - Android Studio 打开 android/，使用 JDK 17、SDK 35、Gradle 8.7。已安装 Gradle 时执行 `gradle -p android :app:assembleDebug`。调试包在 android/app/build/outputs/apk/debug/。
-- 当前 Android 读取本地合成样例，并提供本机收件箱、行程编辑与作品预览；Python 侧提供 B 的证据引用检查、数据模型与 9 个内存 Agent 接口及 `feedback`（`operationId` 幂等、`baseRevision` 校验、纠正/撤销、异步版本校验、隐私过滤）、OCR 后处理与无模型离线草稿提取、可选私有 JSON 持久化、显式授权的硅基流动适配器、可选本地 RapidOCR/ffmpeg/Vosk 引擎（本地引擎已用合成/公开样例实测）、创作小刊反馈/偏好桥接、独立 22 项验收，以及 C 的路线/地点体验与私人小刊模块和 D 的私有分镜函数。尚未接通同一 APK 与 Python 服务的传输、真实云端模型实机验证、地图授权或正式排版渲染；`compose` 仅占位页、导出未连接。详见 [memory/README.md](memory/README.md)、[Agent API](contracts/agent-api-v1.md) 与 [B 后续交付说明](docs/成员B后续交付说明.md)。
+- Android 与 B、C 模块联调：运行 `python -m routes.desktop_bridge --port 8787`，真机执行 `adb reverse tcp:8787 tcp:8787`，见 [联调接口](contracts/app-bridge.md)。界面风格见 [taste/tushiji](taste/tushiji/index.html)。
+- Windows 上项目路径含中文时，Android 单元测试会报 ClassNotFoundException，请复制到纯英文路径后运行。
+- Android 作品页已接入私人小刊、九宫格与朋友攻略。Android 与 B、C 模块联调可运行 `python -m routes.desktop_bridge --port 8787`，真机执行 `adb reverse tcp:8787 tcp:8787`，见 [联调接口](contracts/app-bridge.md)。照片理解调试另见 [创作说明](creative/README.md)。
+- Python 侧提供 B 的证据检查、Agent 接口、OCR 与离线草稿、可选持久化和硅基流动适配器，以及创作偏好桥接与验收。云端模型与 Android 真机联调仍需实测。详见 [memory/README.md](memory/README.md)、[Agent API](contracts/agent-api-v1.md) 与 [B 后续交付说明](docs/成员B后续交付说明.md)。
 
 ## 阅读顺序
 

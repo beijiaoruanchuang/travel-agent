@@ -1,15 +1,9 @@
-# 安卓作品页联调
+# 途拾记主应用中的行后创作
 
-目标是包含 WorkPage、InboxStore、Importer 的杂志版 Android 客户端。C 分支的早期 MainActivity 不包含这些类。用下列命令在独立目录生成联调工程，目标目录必须尚不存在。示例从 travel-agent-C 根目录执行，替换成本地路径。需要 JDK 17、Android SDK 35、Gradle 8.7。
+从仓库根运行 gradle -p android :app:assembleDebug。主应用使用原有 com.no1.tushiji.dev 调试包名，Gradle 的 bundleCreative 任务把创作室网页打包到 assets/zine，地图仍使用原有路径。无需另建客户端。请使用英文目录构建 Windows 工程。
 
-```powershell
-python creative/client/stage.py ../travel-agent-editorial E:/Temp/tushiji-integration
-gradle -p E:/Temp/tushiji-integration/android :app:assembleDebug :app:testDebugUnitTest
-```
+进入「作品」，点「私人回忆」或「私人小册」编辑，长按封面查看到访手记。「九宫格」直接打开选片和调色。「朋友攻略」使用当前旅程允许公开的已到访地点和提示。原有「核对公开范围与分享清单」可单独检查。编辑器左上角返回主应用。
 
-联调包的 applicationId 为 com.no1.tushiji.zinetest，和原 dev 包数据隔离。当前实现不修改上游工作树。正式接入时在客户端分支合入 ZineActivity、manifest 内非导出的 Activity、WorkPage 两处入口和打包脚本中的静态资源复制步骤，保留客户端原有包名。
+ZineActivity 通过 InboxStore 获取已到访经历的关联图片，最多 30 张。网页仅能读取当前快照、列入快照的图片和打包的网页资源。朋友攻略通过 PrivacyFilter 投影公开数据。草稿由 WebView 本机存储，切换旅程或关联素材可能建立新草稿。独立预览包的数据不会自动迁移。调试读图服务需要在开发电脑运行 python creative/serve.py 并执行 adb reverse tcp:8798 tcp:8798。
 
-- 在作品页点封面或私人小册，长按封面仍可查看原生经历列表。点九宫格进入拼贴。没有可读关联图片时提供选图和北京样册选项。
-- 原生端按 visited 和本机图片关联筛选，最多取 30 个不同素材，在本地虚拟域名内提供图片流。网页只收地点、经历编号、素材键、城市和旅程编号。私密笔记、原始 URI 和文件路径不注入网页。不开放网页导航。关联图每次启动重新读取，关联集合或地点改变后新建草稿。手选相册作品独立保存在 WebView 的 IndexedDB。
-- 回归时用两张不同图片分别关联到已到访和跳过的经历，确认只出现第一张。之后新增第二个已到访关联，检查开书、滑动、锁定、替换、退出再进入。手机长按书架封面后多选，点目标下方移入。保存通过 Android 系统创建文档，取消不写入，PNG/PDF 不超过约 40 MiB。
-- 书架排序、样式、换图偏好只保存在本机，未将用户的私人选择回传给记忆服务。前端模拟接口测试不能替代 WebView 真机验证。
+构建后运行 python creative/client/check_apk.py 校验主应用、活动注册和两套资源。安装 Chrome 与 Playwright 后运行 node creative/client/preview.test.cjs 检查模拟接口。真机验收应从收件箱关联照片，打开作品页的三个入口，保存文件后返回，再次打开确认草稿和分享范围。

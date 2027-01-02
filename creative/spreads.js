@@ -5,6 +5,11 @@ function motifFor(pages){
  const lead=pages[0]
  if(lead.motif!=null)return lead.motif
  const photoId=lead.photos[0].assetId
+ const tags=typeof w!=="undefined"&&w?.pages.includes(lead)?w.vision?.[photoId]?.tags||[]:[]
+ if(tags.includes("咖啡"))return 2
+ if(tags.includes("交通"))return 3
+ if(tags.includes("花草"))return 1
+ if(tags.includes("建筑"))return 0
  return ({wall:0,door:0,roof:0,light:2,cups:2,street:3,shop:3})[photoId]??1
 }
 // One coordinate space for print, pointer hit testing and screen previews.

@@ -1,113 +1,155 @@
 package com.no1.tushiji;
 
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.Context;
 import android.view.DragEvent;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** 旅程：可长按拖动的行程单，支持上移下移、锁定、跳过、撤销，以及给经历关联照片。 */
+/** 旅程：地图（C 的交互地图）、行程单、两日行程。 */
 final class TripPage {
     private static final String DRAG_LABEL = "tushiji-stop";
+    private static final String[] MODES = {"地图", "行程单", "两日"};
+    private static final int[] COLORS = {Ui.BLUE, Ui.PINE, Ui.CLAY};
 
-    private TripPage() {}
+    private final MainActivity a;
+    private final LinearLayout root;
+    private final LinearLayout bar;
+    private final FrameLayout body;
+    private final DaysPage days;
+    private MapPage map;
+    private int mode;
 
-    static View build(MainActivity a) {
+    TripPage(MainActivity a) {
+        this.a = a;
+        root = Ui.column(a);
+        bar = Ui.row(a);
+        bar.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 6));
+        root.addView(bar);
+        body = new FrameLayout(a);
+        root.addView(body, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        days = new DaysPage(a);
+    }
+
+    View view() {
+        return root;
+    }
+
+    void destroy() {
+        if (map != null) map.destroy();
+    }
+
+    void render() {
+        bar.removeAllViews();
+        for (int i = 0; i < MODES.length; i++) {
+            final int index = i;
+            bar.addView(Ui.chip(a, MODES[i], COLORS[i], mode == i, () -> {
+                mode = index;
+                render();
+                if (index == 2) days.load();
+            }), Ui.weight(a, i == MODES.length - 1 ? 0 : 8));
+        }
+        if (mode == 0) {
+            if (map == null) map = new MapPage(a);
+            map.load(a.fromBridge ? Bridge.base : null);
+            if (body.getChildAt(0) != map.view()) {
+                body.removeAllViews();
+                body.addView(map.view());
+            }
+            return;
+        }
+        LinearLayout page = mode == 1 ? itinerary() : days.build();
+        int pad = Ui.dp(a, 18);
+        page.setPadding(pad, pad / 2, pad, pad);
+        View old = body.getChildAt(0);
+        int y = old instanceof PullScroll && Integer.valueOf(mode).equals(old.getTag()) ? old.getScrollY() : 0;
+        PullScroll scroll = new PullScroll(a, () -> {
+            a.sync(true);
+            if (mode == 2) days.load();
+        });
+        scroll.setTag(mode);
+        scroll.addView(page);
+        body.removeAllViews();
+        body.addView(scroll);
+        scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    private LinearLayout itinerary() {
         Context c = a;
         LinearLayout page = Ui.column(c);
-        page.addView(Ui.label(c, "TRIP OVERVIEW"));
         if (a.trip == null) {
-            page.addView(Ui.title(c, "还没有旅程"), Ui.wrapWidth(c, 4, 4));
-            page.addView(Ui.note(c, a.tripNote));
+            page.addView(Ui.header(c, "行程单", ""));
+            page.addView(Ui.note(c, a.tripNote), Ui.wrapWidth(c, 12, 0));
             return page;
         }
-        LinearLayout hero = Ui.hero(c);
-        hero.addView(Ui.text(c, "旅程样例", 13, 0xb3ffffff, false));
-        hero.addView(Ui.text(c, a.trip.city, 34, Ui.WHITE, true), Ui.wrapWidth(c, 2, 4));
-        hero.addView(Ui.text(c, a.plan.stops().size() + " 站。长按一行拖动排序，锁定的站点位置不变，跳过只影响行程，不改变经历状态。",
-            13, 0xccffffff, false));
-        page.addView(hero, Ui.wrapWidth(c, 12, 0));
-
-        LinearLayout bar = Ui.row(c);
-        TextView undo = Ui.small(c, "撤销", false, () -> {
+        page.addView(Ui.header(c, "行程单", (a.fromBridge ? "记忆服务 · " : "样例 · ") + a.trip.city));
+        page.addView(Ui.note(c, "长按拖动排序。锁定的站点位置不变，跳过只影响行程。"), Ui.wrapWidth(c, 8, 8));
+        TextView undo = Ui.chip(c, "撤销", Ui.PINE, false, () -> {
             if (a.plan.undo()) {
                 a.savePlan();
                 a.refresh();
             }
         });
-        undo.setEnabled(a.plan.canUndo());
-        undo.setAlpha(a.plan.canUndo() ? 1f : 0.4f);
-        bar.addView(undo);
-        page.addView(bar, Ui.wrapWidth(c, 12, 4));
-
+        Ui.enabled(undo, a.plan.canUndo());
+        page.addView(undo, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         List<Itinerary.Stop> stops = a.plan.stops();
-        for (int i = 0; i < stops.size(); i++) {
-            page.addView(stopRow(a, stops.get(i), i, stops.size()), Ui.wrapWidth(c, 0, 10));
-        }
+        for (int i = 0; i < stops.size(); i++) page.addView(stopRow(stops.get(i), i), Ui.wrapWidth(c, 10, 0));
         return page;
     }
 
-    private static View stopRow(MainActivity a, Itinerary.Stop stop, int index, int count) {
+    private View stopRow(Itinerary.Stop stop, int index) {
         Context c = a;
         Episode e = stop.episode;
         LinearLayout row = Ui.card(c);
         row.setAlpha(stop.skipped ? 0.55f : 1f);
 
         LinearLayout head = Ui.row(c);
-        head.addView(Ui.badge(c, String.valueOf(index + 1)));
+        int[] badges = {Ui.PINE, Ui.CLAY, Ui.BLUE, Ui.PLUM};
+        head.addView(Ui.badge(c, String.valueOf(index + 1), badges[index % badges.length]));
         TextView place = Ui.heading(c, e.place);
         if (stop.skipped) place.setPaintFlags(place.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        LinearLayout.LayoutParams pp = Ui.weight(c, 8);
         pp.leftMargin = Ui.dp(c, 12);
-        pp.rightMargin = Ui.dp(c, 8);
         head.addView(place, pp);
-        head.addView(Ui.chip(c, e.status));
+        head.addView(Ui.tag(c, e.status));
         row.addView(head);
 
         List<Long> linked = a.store.linkedItemIds(e.id);
-        String evidence = "证据：" + e.assetId + "（样例素材）";
-        if (!linked.isEmpty()) evidence += "，另关联 " + linked.size() + " 张照片";
-        LinearLayout.LayoutParams ev = Ui.wrapWidth(c, 4, 0);
-        ev.leftMargin = Ui.dp(c, 44);
-        row.addView(Ui.note(c, evidence + (stop.locked ? "　已锁定" : "") + (stop.skipped ? "　已跳过" : "")), ev);
+        String info = "证据：" + e.assetId;
+        if (!linked.isEmpty()) info += " · 另关联 " + linked.size() + " 张照片";
+        if (stop.locked) info += " · 已锁定";
+        if (stop.skipped) info += " · 已跳过";
+        row.addView(Ui.note(c, info), Ui.wrapWidth(c, 6, 8));
 
         LinearLayout actions = Ui.row(c);
-        actions.addView(Ui.circle(c, "↑", "上移", () -> move(a, index, index - 1)), gap(c));
-        actions.addView(Ui.circle(c, "↓", "下移", () -> move(a, index, index + 1)), gap(c));
-        actions.addView(Ui.tinted(c, stop.locked ? "解锁" : "锁定", Ui.FG_PURPLE, Ui.TINT_PURPLE, stop.locked, () -> {
+        TextView up = Ui.chip(c, "↑", Ui.BLUE, false, () -> move(index, index - 1));
+        up.setContentDescription("上移 " + e.place);
+        TextView down = Ui.chip(c, "↓", Ui.BLUE, false, () -> move(index, index + 1));
+        down.setContentDescription("下移 " + e.place);
+        actions.addView(up, Ui.weight(c, 6));
+        actions.addView(down, Ui.weight(c, 6));
+        actions.addView(Ui.chip(c, stop.locked ? "解锁" : "锁定", Ui.PLUM, stop.locked, () -> {
             if (!a.plan.toggleLock(index)) a.toast("已跳过的站点不能锁定");
             a.savePlan();
             a.refresh();
-        }), gap(c));
-        actions.addView(Ui.tinted(c, stop.skipped ? "恢复" : "跳过", Ui.FG_ORANGE, Ui.TINT_ORANGE, stop.skipped, () -> {
+        }), Ui.weight(c, 6));
+        actions.addView(Ui.chip(c, stop.skipped ? "恢复" : "跳过", Ui.CLAY, stop.skipped, () -> {
             if (!a.plan.toggleSkip(index)) a.toast("先解锁再跳过");
             a.savePlan();
             a.refresh();
-        }), gap(c));
-        actions.addView(Ui.tinted(c, "关联照片", Ui.FG_GREEN, Ui.TINT_GREEN, false, () -> linkDialog(a, e)), gap(c));
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(actions);
-        row.addView(hs, Ui.wrapWidth(c, 8, 0));
-
-        setupDrag(a, row, index);
+        }), Ui.weight(c, 0));
+        row.addView(actions);
+        setupDrag(row, index);
         return row;
     }
 
-    private static LinearLayout.LayoutParams gap(Context c) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        p.rightMargin = Ui.dp(c, 8);
-        return p;
-    }
-
-    private static void move(MainActivity a, int from, int to) {
+    private void move(int from, int to) {
         if (!a.plan.move(from, to)) {
             a.toast("这个位置不能移动，锁定的站点会保持原位");
             return;
@@ -116,7 +158,7 @@ final class TripPage {
         a.refresh();
     }
 
-    private static void setupDrag(MainActivity a, View row, int index) {
+    private void setupDrag(View row, int index) {
         row.setOnLongClickListener(v -> {
             ClipData clip = ClipData.newPlainText(DRAG_LABEL, String.valueOf(index));
             return v.startDragAndDrop(clip, new View.DragShadowBuilder(v), null, 0);
@@ -128,16 +170,15 @@ final class TripPage {
                 case DragEvent.ACTION_DRAG_STARTED:
                     return ours;
                 case DragEvent.ACTION_DRAG_ENTERED:
-                    v.setBackground(Ui.outline(a, Ui.PAPER, Ui.CORAL, 22));
+                    v.setBackground(Ui.rough(a, Ui.tint(Ui.OCHRE, 0.25f), Ui.CLAY, 3));
                     return true;
                 case DragEvent.ACTION_DRAG_EXITED:
                 case DragEvent.ACTION_DRAG_ENDED:
-                    v.setBackground(Ui.fill(a, Ui.WHITE, 22));
+                    v.setBackground(Ui.rough(a, Ui.CARD, Ui.INK, 3));
                     return true;
                 case DragEvent.ACTION_DROP:
                     try {
-                        int from = Integer.parseInt(event.getClipData().getItemAt(0).getText().toString());
-                        move(a, from, index);
+                        move(Integer.parseInt(event.getClipData().getItemAt(0).getText().toString()), index);
                     } catch (RuntimeException ignored) {
                         a.refresh();
                     }
@@ -148,30 +189,32 @@ final class TripPage {
         });
     }
 
-    private static void linkDialog(MainActivity a, Episode e) {
+    /** 给一段经历关联收件箱里的照片。 */
+    static void linkSheet(MainActivity a, Episode e) {
         List<InboxStore.Item> images = a.store.images();
         if (images.isEmpty()) {
             a.toast("收件箱里还没有照片，先去拾取");
             return;
         }
-        List<Long> linked = a.store.linkedItemIds(e.id);
-        CharSequence[] names = new CharSequence[images.size()];
-        boolean[] checked = new boolean[images.size()];
-        for (int i = 0; i < images.size(); i++) {
-            InboxStore.Item it = images.get(i);
-            names[i] = "照片 " + (i + 1) + "　" + (it.takenAt == null ? "时间未知" : it.takenAt);
-            checked[i] = linked.contains(it.id);
-        }
-        new AlertDialog.Builder(a)
-            .setTitle("关联到「" + e.place + "」")
-            .setMultiChoiceItems(names, checked, (d, which, on) -> checked[which] = on)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("保存", (d, w) -> {
-                List<Long> ids = new ArrayList<>();
-                for (int i = 0; i < checked.length; i++) if (checked[i]) ids.add(images.get(i).id);
-                a.store.setLinks(e.id, ids);
+        List<Long> chosen = new ArrayList<>(a.store.linkedItemIds(e.id));
+        a.openSheet("关联到「" + e.place + "」", () -> {
+            LinearLayout box = Ui.column(a);
+            for (int i = 0; i < images.size(); i++) {
+                InboxStore.Item it = images.get(i);
+                boolean on = chosen.contains(it.id);
+                String name = (on ? "✓ " : "") + "照片 " + (i + 1) + " · "
+                    + (it.takenAt == null ? "时间未知" : it.takenAt);
+                box.addView(Ui.chip(a, name, Ui.MOSS, on, () -> {
+                    if (!chosen.remove(it.id)) chosen.add(it.id);
+                    a.refresh();
+                }), Ui.wrapWidth(a, 0, 8));
+            }
+            box.addView(Ui.primary(a, "保存", () -> {
+                a.store.setLinks(e.id, chosen);
+                a.closeSheet();
                 a.refresh();
-            })
-            .show();
+            }), Ui.wrapWidth(a, 12, 0));
+            return box;
+        }, true);
     }
 }

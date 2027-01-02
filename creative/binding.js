@@ -1,7 +1,9 @@
 const host=window.ZineHost
 const gridEntry=location.hash==="#grid"
+const guideEntry=location.hash==="#guide"
+let guideRows=null
 function jacket(){
- if(gridEntry&&host){mode="grid";draw();return}
+ if((gridEntry||guideEntry)&&host){mode=gridEntry?"grid":"guide";draw();return}
  const p=w.pages[0]
  panel("私人小册")
  dialog.classList.add("reading")
@@ -40,6 +42,7 @@ async function nativeStart(all){
  const res=await fetch("/snapshot",{cache:"no-store"})
  if(!res.ok)throw Error("未能读取旅程")
  const info=await res.json()
+ guideRows=info.guide||[]
  const files=[]
  for(const [id,place,path] of info.rows){
   try{
@@ -51,6 +54,25 @@ async function nativeStart(all){
  }
  if(files.length){
   try{await importPhotos(files,info,all);return}catch{}
+ }
+ if(guideEntry){
+  // A text-only trip gets its own work ID. Never use sample content as a share source.
+  const id="guide-only-"+info.trip
+  t={tripId:id,episodes:[],linked:true}
+  w=all.find(v=>v.workId===id)??{workId:id,tripId:id,memoryKey:crypto.randomUUID(),feedback:[],revision:1}
+  nativeGuide=guideRows;mode="guide"
+  for(const id of ["read","overview","poster","grid","add","shelf"])$(id).hidden=true
+  $("closeBtn").disabled=false
+  dialog.close();draw();return
+ }
+ if(gridEntry){
+  panel("创作九宫格")
+  item("p","还没有关联照片。选取照片开始，或返回作品页关联旅程素材。")
+  button("从相册选照片",()=>$("files").click()).className="primary"
+  button("返回作品",()=>host.back())
+  $("closeBtn").onclick=()=>host.back()
+  dialog.oncancel=e=>{e.preventDefault();host.back()}
+  return
  }
  await openWork(trip,all.find(v=>v.workId===trip.tripId+"-zine"),false)
  panel("做一本旅行小册")
@@ -66,7 +88,9 @@ function saveNative(blob){
   host.begin()
   for(let i=0;i<data.length;i+=131072)
    if(!host.append(data.slice(i,i+131072)))return announce("作品过大，请分跨页保存")
-  host.save(blob.type==="application/pdf")
+  if(blob.type==="text/html")host.saveGuide()
+  else if(blob.type==="application/zip")host.saveAlbum()
+  else host.save(blob.type==="application/pdf")
   dialog.close()
  }
  reader.readAsDataURL(blob)

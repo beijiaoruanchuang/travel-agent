@@ -13,6 +13,8 @@ from http.client import HTTPSConnection, HTTPException
 from urllib.parse import parse_qs, urlsplit, urlencode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import app_update
+from .app_api import AppHost
 from .beijing_places import nearby
 from .outing_chat import OutingSession
 from .providers import natural
@@ -21,6 +23,15 @@ from .transit import BeijingModes
 
 SESSIONS = {}
 LOCK = threading.RLock()
+APP = None
+
+
+def app_host():
+    global APP
+    with LOCK:
+        if APP is None:
+            APP = AppHost()
+        return APP
 
 
 def _intent(data):
@@ -77,7 +88,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _local(self):
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def _update(self):
+        meta = app_update.latest(app_update.FOLDER)
+        if meta is None:
+            return self._write(404, {"ok": False, "error": "NO_UPDATE_PUBLISHED"})
+        if self.path == "/api/update/latest":
+            return self._write(200, {"ok": True, "data": meta})
+        self._asset((app_update.FOLDER / "app.apk").read_bytes(), "application/vnd.android.package-archive")
+
     def do_OPTIONS(self):
+        if not self._local():
+            return self.send_error(403)
         self.send_response(204)
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
@@ -118,6 +142,11 @@ class Handler(BaseHTTPRequestHandler):
             conn.close()
 
     def do_GET(self):
+        if self.path in ("/api/update/latest", "/api/update/apk"):
+            return self._update()
+        # Everything else is unauthenticated private data: this computer only.
+        if not self._local():
+            return self.send_error(403)
         url = urlsplit(self.path)
         pages = {"/": ("index.html", "text/html"), "/map": ("index.html", "text/html"),
                  "/art.js": ("art.js", "text/javascript"),
@@ -135,6 +164,8 @@ class Handler(BaseHTTPRequestHandler):
         self._write(404, {"ok": False, "error": "NOT_FOUND"})
 
     def do_POST(self):
+        if not self._local():
+            return self.send_error(403)
         try:
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 return self.send_error(403)
@@ -144,6 +175,9 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size).decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("INVALID_BODY")
+            if self.path.startswith("/api/app/"):
+                self._write(*app_host().handle(self.path, data))
+                return
             if self.path == "/api/route/preview":
                 scope = _key(data)
                 with LOCK:
@@ -178,9 +212,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--lan-update", action="store_true",
+                        help="also let phones on this network check and download app updates")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         raise SystemExit("invalid port")
+    if args.lan_update:
+        args.host = "0.0.0.0"
+        threading.Thread(target=app_update.answer_discovery, args=(args.port,), daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"C route bridge listening on http://{args.host}:{args.port}", flush=True)
     try:

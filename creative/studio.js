@@ -46,6 +46,8 @@ function canvas(width,height){
  const c=document.createElement("canvas");c.width=width;c.height=height;return c
 }
 async function openWork(source,draft,showCover=true){
+ $("closeBtn").onclick=()=>dialog.close()
+ dialog.oncancel=null
  const media=Studio.eligible(source),map=new Map()
  const sheet=source===trip?await decode(sampleImage):null
  for(const m of media){
@@ -56,9 +58,13 @@ async function openWork(source,draft,showCover=true){
   }else map.set(m.id,await decode(m.src))
  }
  if(draft&&(draft.graphRevision!==source.revision||draft.pages.some(p=>p.photos.some(l=>!map.has(l.assetId)))))throw Error("来源已变化，请复核草稿")
- const next=draft||Studio.create(source)
+ const next=draft||Studio.create(readSource(source,{}))
+ if(!draft&&source!==trip)applyBookTaste(next)
+ if(!draft||next.revision===1)next.initialPages??=JSON.stringify(next.pages)
+ next.memoryKey??=crypto.randomUUID()
+ nativeGuide=source.linked?guideRows:null
  t=source;w=next;images=map;historyStack=[];current=0;mode="read";single=false;dialog.close();draw();await save(!draft&&source!==trip&&!source.linked)
- if(!draft&&source!==trip&&preference&&!gridEntry)memoryPanel()
+ if(!draft&&source!==trip&&preference&&!gridEntry&&!guideEntry)memoryPanel()
  else if(showCover)jacket()
 }
 const page=()=>w.pages[current]
@@ -104,7 +110,7 @@ function binding(){
 $("binding").onclick=binding
 $("zoom").onclick=()=>{single=!single;draw()}
 function change(fn){
- historyStack.push(structuredClone(w))
+ historyStack.push({mode,current,work:structuredClone(w)})
  if(historyStack.length>40)historyStack.shift()
  fn();w.revision++;dialog.close();draw();save()
 }
@@ -113,17 +119,20 @@ function go(i){
  $("book").animate([{opacity:.65,transform:"translateY(4px)"},{opacity:1,transform:"none"}],{duration:210})
 }
 function draw(){
+ $("visionBtn").hidden=mode==="guide"
  $("tools").hidden=mode!=="read"
- for(const id of ["read","overview","poster","grid"])$(id).classList.toggle("selected",mode===id)
+ for(const id of ["read","overview","poster","grid","guide"])$(id).classList.toggle("selected",mode===id)
  $("artview").hidden=mode==="read"
  document.querySelector("section").hidden=mode!=="read"
  document.querySelector("footer").hidden=mode!=="read"
- $("strip").hidden=mode==="overview"||mode==="grid"
- if(mode==="grid"){
-  const grid=mosaic(w,images)
-  $("artview").replaceChildren(grid)
-  $("info").textContent="私人拼贴　/　"+(grid.width/600)**2+" 格 · 含册外候选照片，请先核对"
-  return
+ const socialMode=mode==="grid"||mode==="guide"
+ $("social").hidden=!socialMode
+ $("strip").hidden=mode==="overview"||socialMode
+ $("exportBtn").textContent=socialMode?"预览分享":"导出 ↓"
+ if(socialMode){
+  $("artview").hidden=true
+  $("social").replaceChildren()
+  return mode==="grid"?gridView():guideView()
  }
  if(mode!=="read"){
   $("artview").replaceChildren(mode==="poster"?artPrint(page(),images):contactSheet(w,images))
@@ -210,15 +219,26 @@ $("styleBtn").onclick=()=>change(()=>{const p=page()
   for(const q of pairPages()){q.spread=(q.spread+1)%4;q.manualStyle=true}
   return
  }
- if(p.art){p.art=false;p.style=0}else if(p.style===0)p.style=1;else p.art=true
+ if(p.art){p.art=false;p.style=0}else if(p.style===0)p.style=1;else if(current<6&&Number(p.id.slice(1))<6)p.art=true;else p.style=0
  p.manualStyle=true;Studio.layout(p)})
 $("regen").onclick=()=>{
- const copy=structuredClone(w);Studio.regenerate(copy,Studio.eligible(t))
+ const copy=structuredClone(w);Studio.regenerate(copy,Studio.eligible(readSource(t,w)))
  if(JSON.stringify(copy)===JSON.stringify(w))return announce("已保留所有编辑，无可变更内容")
  change(()=>w=copy);announce("已重排，保留手动修改和锁定项")
 }
 $("undo").onclick=()=>{
- const revision=w.revision;w=historyStack.pop();w.revision=revision+1
+ if(!historyStack.length)return
+ const revision=w.revision,last=historyStack.pop()
+ last.work.vision=w.vision
+ last.work.keepsakes=w.keepsakes
+ w=last.work;w.revision=revision+1
+ current=last.current
+ if(mode!==last.mode){
+  mode=last.mode
+  $("artview").className=mode
+  announce("已撤销上一步，返回"+$(mode).textContent)
+ }
+ if(w.pages)current=Math.min(current,w.pages.length-1)
  if(preference?.workId===w.workId&&!w.feedback.some(f=>f.feedbackId===preference.id))forgetRule()
  draw();save()
 }
@@ -350,9 +370,7 @@ $("shelf").onclick=async()=>{
  item("p","照片与作品只保存在当前浏览器。清除站点数据会删除草稿。")
  button("查看创作记忆",memoryPanel)
 }
-$("exportBtn").onclick=()=>{
- panel("导出私人小刊")
- item("p","共 "+w.pages.length+" 页 · 包含私人文字及照片，请确认后保存。")
+{
  function download(blob,name){
   if(host)return saveNative(blob)
   panel("保存作品")
@@ -362,17 +380,25 @@ $("exportBtn").onclick=()=>{
   if(blob.type.startsWith("image/")){
    item("p","如果没有开始下载，可以右键或长按下方图片另存。")
    const preview=item("img","");preview.src=link.href;preview.alt=name;preview.style.width="100%"
-  }else{
+  }else if(blob.type==="application/pdf"){
    const preview=item("a","在新标签中打开 PDF")
    preview.href=link.href;preview.target="_blank";preview.rel="noopener"
   }
   link.click()
  }
+ window.saveOutput=download
+}
+$("exportBtn").onclick=()=>{
+ if(mode==="grid")return previewGrid()
+ if(mode==="guide")return previewGuide()
+ const download=window.saveOutput
+ panel("导出私人小刊")
+ item("p","共 "+w.pages.length+" 页 · 包含私人文字及照片，请确认后保存。")
  button("整本 A5 PDF",()=>download(booklet(w.pages.map((p,i)=>render(p,i,images))),"旅行小刊.pdf")).className="primary"
  button("整册长图",()=>contactSheet(w,images).toBlob(b=>download(b,"整册一览.png")))
  if(page().spread!=null)button("完整跨页 PNG",()=>spreadCanvas(w,pairStart(),images,1184).toBlob(b=>download(b,"跨页-"+(pairStart()+1)+".png")))
  button("撕纸海报",()=>artPrint(page(),images).toBlob(b=>download(b,"拾景海报.png")))
- if(mode==="grid")button("保存私人拼贴",()=>mosaic(w,images).toBlob(b=>download(b,"私人拼贴.png")))
+ button("保存私人拼贴",()=>mosaic(w,images).toBlob(b=>download(b,"私人拼贴.png")))
  button("本页 PNG",()=>render(page(),current,images).toBlob(b=>download(b,"小刊-"+(current+1)+".png")))
 }
 async function init(){
@@ -387,10 +413,18 @@ async function init(){
   const all=await query("getAll"),draft=all.find(v=>v.workId&&v.workId===localStorage.getItem("lastZine"))
   if(host)return await nativeStart(all)
   if(draft)return await openWork(all.find(v=>v.media&&v.tripId===draft.tripId)||trip,draft)
- }catch(err){announce(err.message)}
+ }catch(err){
+  if(host){
+   document.querySelector("main").hidden=true
+   for(const id of ["add","exportBtn"])$(id).hidden=true
+   $("status").textContent="旅程读取失败，请返回作品页重试"
+   return
+  }
+  announce(err.message)
+ }
  await openWork(trip)
 }
-for(const id of ["read","overview","poster","grid"])$(id).onclick=()=>{
+for(const id of ["read","overview","poster","grid","guide"])$(id).onclick=()=>{
  mode=id;$("artview").className=id;draw()
 }
 function features(m){
@@ -412,7 +446,11 @@ function forgetRule(){
  preference=null;localStorage.removeItem("privateZineRule")
 }
 function memoryPanel(){
+ if(mode==="grid"||mode==="guide")return socialMemory()
  panel("这本小刊，为什么这样排")
+ button("读照片与选片偏好",()=>insightPanel()).className="primary"
+ button("九宫格与攻略偏好",socialMemory)
+ bookTastePanel()
  const media=Studio.eligible(t),byId=id=>media.find(m=>m.id===id)
  const cover=w.pages[0],slot=cover.photos[0],now=byId(slot.assetId)
  const last=w.feedback.filter(f=>f.layer==="0-0"&&f.to===now.id).at(-1)
@@ -487,4 +525,7 @@ function memoryPanel(){
  say("只用于私人小刊，不改变行程偏好。换封面后，原内页会保留。")
 }
 $("insight").onclick=memoryPanel
+const readPhotos=document.createElement("button")
+readPhotos.id="visionBtn";readPhotos.textContent="读照片";readPhotos.onclick=insightPanel
+$("insight").before(readPhotos)
 init()

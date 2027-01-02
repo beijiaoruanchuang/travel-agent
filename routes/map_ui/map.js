@@ -17,6 +17,7 @@ const point = s => {
 const project = ([x,y])=>[(x+180)/360,(1-Math.asinh(Math.tan(y*Math.PI/180))/Math.PI)/2];
 const world=()=>256*2**zoom;
 const rail=()=>map.clientWidth>760?390:0;
+let covered=0; // 嵌入应用时，地图下方被面板挡住的像素
 function projectHere(p){
   const [x,y]=project(p);
   return [(x-center[0])*world()+map.clientWidth/2,(y-center[1])*world()+map.clientHeight/2];
@@ -40,12 +41,13 @@ function fit(){
   center=[mid(xs),mid(ys)];
   const ideal=Math.log2(Math.min(
     Math.max(100,map.clientWidth-rail()-174)/Math.max(1e-8,spread(xs)),
-    Math.max(100,map.clientHeight-140)/Math.max(1e-8,spread(ys)))/256);
+    Math.max(100,map.clientHeight-covered-140)/Math.max(1e-8,spread(ys)))/256);
   zoom=Math.min(17,Math.max(7,pick?Math.floor(ideal):ideal));
   center[0]-=rail()/2/world();
+  center[1]+=covered/2/world();
   draw();
 }
-function magnify(delta,x=(map.clientWidth+rail())/2,y=map.clientHeight/2){
+function magnify(delta,x=(map.clientWidth+rail())/2,y=(map.clientHeight-covered)/2){
   const prior=world();
   zoom=Math.max(7,Math.min(17,zoom+delta));
   center[0]+=(x-map.clientWidth/2)*(1/prior-1/world());
@@ -110,7 +112,7 @@ function draw(){
   function line(points,dotted){
     if(points.length<2 || points.some(p=>!p)) return;
     const coords=points.map(projectHere).map(p=>p.join(",")).join(" ");
-    for(const [color,size] of [["#ffffffcb",9],["#187561",4.5]]){
+    for(const [color,size] of [["#fffdf8cc",9],["#b4533a",4]]){
       const path=document.createElementNS("http://www.w3.org/2000/svg","polyline");
       for(const [k,v] of Object.entries({points:coords,fill:"none",stroke:color,"stroke-width":size,"stroke-linejoin":"round"}))path.setAttribute(k,v);
       if(dotted&&size<6){path.setAttribute("stroke-dasharray","4 9");path.setAttribute("stroke-linecap","round")}
@@ -132,7 +134,7 @@ function focusStop(i,fromMap){
   selected=stops[i].stopId;
   for(const el of document.querySelectorAll(".row,.pin"))el.classList.toggle("selected",+el.dataset.index===i);
   if(fromMap) document.querySelector('.row[data-index="'+i+'"]').scrollIntoView({block:"nearest",behavior:"smooth"});
-  else if(stops[i].point){center=project(stops[i].point);center[0]-=rail()/2/world();draw()}
+  else if(stops[i].point){center=project(stops[i].point);center[0]-=rail()/2/world();center[1]+=covered/2/world();draw()}
 }
 function render(reset=false){
   pins.replaceChildren();$("list").replaceChildren();
@@ -346,9 +348,70 @@ $("query").onsubmit=e=>{
   send({origin,destination,start,deadline,[first]:"must",[second]:"wish",day:"明天",prefer:"none"},true);
 };
 $("layers").onclick=()=>{street=!street;$("layers").textContent=street?"◇　简洁图":"◇　街区图";base.classList.toggle("soft",!street)};
-$("sheet").onclick=()=>{const open=document.querySelector("main").classList.toggle("expanded");$("sheet").setAttribute("aria-expanded",String(open))};
-new ResizeObserver(fit).observe(map);
-if(location.protocol==="file:"){
+const query=new URLSearchParams(location.search), embed=query.has("embed");
+document.body.classList.toggle("embed",embed);
+document.body.dataset.theme=query.get("theme")||"paper";
+// 嵌入应用时面板跟手拖动，松手按速度吸附到高、中、低三档（面板顶部占屏高的比例）。
+const detents=[0.08,0.58,0.82], panel=document.querySelector("aside");
+let level=1,grip=null;
+// 让缩放按钮和版权信息停在面板上沿。
+function follow(top){
+  document.querySelector("main").style.setProperty("--cover",Math.max(0,panel.clientHeight-top)+"px");
+}
+function settle(i){
+  const changed=i!==level;
+  const main=document.querySelector("main");
+  main.classList.remove("dragging");main.classList.toggle("full",i===0);
+  follow(detents[i]*panel.clientHeight);
+  // 全展开时地图几乎看不见，保持上一次的取景。
+  if(i!==0){
+    covered=map.clientHeight*(1-detents[i]);
+    if(changed||!settle.done){settle.done=true;fit()}
+  }
+  level=i;panel.style.transition="";panel.style.transform="translateY("+detents[i]*100+"%)";
+  $("list").style.paddingBottom=detents[i]*100+"%";
+  $("sheet").setAttribute("aria-expanded",String(i===0));
+}
+function gripDown(e){
+  if(!embed||e.target.closest("#undo"))return;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  grip={y:e.clientY,base:detents[level]*panel.clientHeight,last:e.clientY,t:e.timeStamp,v:0,moved:false};
+}
+function gripMove(e){
+  if(!grip)return;
+  const low=detents[0]*panel.clientHeight,high=detents[2]*panel.clientHeight;
+  let top=grip.base+e.clientY-grip.y;
+  if(top<low)top=low-(low-top)*.25;
+  if(top>high)top=high+(top-high)*.25;
+  grip.v=(e.clientY-grip.last)/Math.max(1,e.timeStamp-grip.t);grip.last=e.clientY;grip.t=e.timeStamp;
+  grip.moved=grip.moved||Math.abs(e.clientY-grip.y)>6;
+  panel.style.transition="none";panel.style.transform="translateY("+top+"px)";
+  const main=document.querySelector("main");
+  main.classList.add("dragging");main.classList.remove("full");follow(top);
+}
+function gripUp(e){
+  if(!grip)return;
+  const g=grip;grip=null;
+  if(!g.moved){settle(e.currentTarget===$("sheet")?(level===0?1:0):level);return}
+  const aim=(g.base+e.clientY-g.y+g.v*180)/panel.clientHeight;
+  settle(detents.reduce((best,d,i)=>Math.abs(d-aim)<Math.abs(detents[best]-aim)?i:best,0));
+}
+if(embed){
+  for(const el of [$("sheet"),panel.querySelector(".title"),$("summary")]){
+    el.onpointerdown=gripDown;el.onpointermove=gripMove;el.onpointerup=el.onpointercancel=gripUp;
+  }
+  settle(1);
+}else $("sheet").onclick=()=>{const open=document.querySelector("main").classList.toggle("expanded");$("sheet").setAttribute("aria-expanded",String(open))};
+$("plan-float").onclick=()=>$("plan").onclick();
+new ResizeObserver(()=>{
+  if(embed){
+    follow(detents[level]*panel.clientHeight);
+    if(level)covered=map.clientHeight*(1-detents[level]);
+  }
+  fit();
+}).observe(map);
+if(location.protocol==="file:"||query.has("offline")){
+  $("plan-float").textContent="＋ 地图选点";
   $("plan").textContent="＋ 地图选点";
   $("plan").onclick=()=>toggleAdd(!adding);
 }

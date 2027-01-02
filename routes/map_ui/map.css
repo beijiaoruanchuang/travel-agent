@@ -109,7 +109,7 @@ h1{font:700 28px/1.4 Georgia,"Songti SC","SimSun",serif;letter-spacing:.04em}
   #add{width:auto;position:absolute;top:23px;right:80px;font-size:12px;margin:0;padding:6px;border:none}
 }
 @media(max-width:375px){
-  #add{position:static;width:100%;margin-top:10px}
+  #add{width:100%;margin-top:10px}
 }
 #map.adding{cursor:crosshair}
 .row .remove{color:#9c522c;background:none}
@@ -133,3 +133,56 @@ h1{font:700 28px/1.4 Georgia,"Songti SC","SimSun",serif;letter-spacing:.04em}
   .pin span img{width:24px;height:24px}
   .row .name{font-size:15px}
 }
+
+/* 手账风（taste/tushiji）：暖白纸、墨线、同一种毛边 */
+@font-face{font-family:"WenKai";src:url(/font.ttf);font-display:swap}
+:root{--ink:#242925;--pine:#24594c;--paper:#f8f6f0;--gold:#b4533a;--border:#d3ccb8}
+body,button,input,select,h1{font-family:"WenKai","LXGW WenKai",serif}
+body,header,aside,dialog{background:var(--paper);color:var(--ink)}
+#map{background:var(--paper)}
+#base.soft{filter:sepia(.35) saturate(.8) contrast(.85)}
+button,#edit input,#status.error{position:relative;isolation:isolate;border:0!important;background:none!important;box-shadow:none}
+button::before,#edit input,#status.error{border-radius:14px 11px 15px 10px}
+button::before{content:"";position:absolute;inset:0;z-index:-1;background:#fffdf8;border:1.8px solid var(--ink);border-radius:inherit;filter:url(#edge)}
+button{border-radius:14px 11px 15px 10px}
+#edit input{border:1.8px solid var(--ink)!important;background:#fffdf8!important}
+#plan,#generate,#edit button,#pinForm button:last-child{color:#fbf6e8}
+#plan::before,#generate::before,#edit button::before,#pinForm button:last-child::before{background:var(--pine)}
+#sheet::before,.name::before,.handle::before,.arrow::before,.remove::before,#undo::before,#tools button::before,.title button::before{display:none}
+.pin,.badge{border-radius:50% 47% 52% 46%!important}
+.pin{position:absolute;background:var(--pine)!important;filter:url(#edge)}
+.pin::before{display:none}
+.pin.selected,.pin.target{background:var(--gold)!important}
+.row .badge{background:#3d6f8e;color:#fbf6e8}
+.row:nth-of-type(odd) .badge{background:var(--pine)}
+.row.selected{position:relative;isolation:isolate;background:#e0a63822!important;border:0!important}
+.row.selected .badge{background:var(--gold)}
+aside,main aside{border:1.8px solid var(--ink)}
+.leg{border-color:var(--border)}
+/* 嵌入应用：去掉网页页头，底部面板三档吸附 */
+.embed header{display:none}
+.embed main{height:100dvh}
+/* 地图铺满整屏，面板盖在上面；--cover 是被面板挡住的高度。 */
+.embed #map,.embed main.expanded #map{height:100%}
+.embed #tools{bottom:calc(var(--cover,0px) + 14px);transition:bottom .5s cubic-bezier(.32,.72,0,1)}
+.embed #credit{bottom:var(--cover,0px);transition:bottom .5s cubic-bezier(.32,.72,0,1)}
+.embed main.dragging :is(#tools,#credit){transition:none}
+.embed main.full :is(#tools,#credit){display:none}
+.embed main aside,.embed main.expanded aside{inset:0 0 auto;height:100%;width:100%;transform:translateY(58%);transition:transform .5s cubic-bezier(.32,.72,0,1);border-radius:26px 24px 0 0;overflow:hidden;display:flex;flex-direction:column;padding:0 18px}
+.embed aside #list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:40%}
+.embed #sheet{display:block;width:100%;height:30px;flex-shrink:0;touch-action:none}
+.embed #sheet:after{width:40px;height:5px;margin:0 auto;background:#77796f88}
+.embed aside .title,.embed aside #summary{touch-action:none;flex-shrink:0}
+#add{position:relative}
+.embed #add{position:relative;top:auto;right:auto;width:100%;margin:8px 0;padding:8px;flex-shrink:0}
+.embed #plan-float{display:block}
+#plan-float{display:none;position:absolute;z-index:3;top:10px;right:10px}
+.embed #layers{top:58px}
+/* 深色配色 */
+body[data-theme="night"]{--paper:#192447;--card:#23315c;--ink:#f1e9c6;--border:#4a567f;--soft:#aaa694}
+body[data-theme="forest"]{--paper:#123f35;--card:#1d5345;--ink:#f0e8c8;--border:#3f7263;--soft:#a8b8a2}
+:is(body[data-theme="night"],body[data-theme="forest"]) :is(aside,header,dialog,#map,#mode,.pin span){background:var(--paper);color:var(--ink)}
+:is(body[data-theme="night"],body[data-theme="forest"]) :is(button::before,#edit input){background:var(--card)!important}
+:is(body[data-theme="night"],body[data-theme="forest"]) :is(.row small,.leg,#summary,#status,p){color:var(--soft)}
+:is(body[data-theme="night"],body[data-theme="forest"]) #tools{background:var(--card)}
+:is(body[data-theme="night"],body[data-theme="forest"]) #base{filter:brightness(.72) sepia(.25)}

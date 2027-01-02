@@ -3,6 +3,7 @@ const {chromium}=require("playwright"),fs=require("fs"),assert=require("node:ass
 const b=await chromium.launch({channel:"chrome",args:["--disable-gpu"]})
 try{
 const scratch=fs.mkdtempSync(path.join(require('os').tmpdir(),'zine-'))
+console.log(scratch)
 const seed=await b.newPage()
 const pics=[]
 for(const color of ['#ccc','#532']){
@@ -11,7 +12,7 @@ for(const color of ['#ccc','#532']){
 }
 await seed.close()
 const studio=path.resolve(__dirname,'..')
-for(const kind of ['linked','empty','grid','local']){
+for(const kind of ['linked','empty','grid','emptyGrid','guide','broken','local']){
  const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true})
  p.setDefaultTimeout(16000)
  p.on('pageerror',e=>console.error(e))
@@ -22,13 +23,40 @@ for(const kind of ['linked','empty','grid','local']){
  await p.addInitScript(()=>window.ZineHost={begin(){window.data=''},append(s){window.data+=s;return true},save(pdf){window.saved=pdf?'pdf':'png'},back(){window.done=true}})
  await p.route('https://zine.invalid/**',r=>{
   const n=new URL(r.request().url()).pathname.slice(1)
-  if(n==='snapshot')return r.fulfill({json:{city:'杭州',trip:'trip45',rows:kind==='empty'?[]:[['a','湖边','photo/1'],['b','茶室','photo/2']]}})
+  if(n==='snapshot'&&kind==='broken')return r.fulfill({status:503})
+  if(n==='snapshot')return r.fulfill({json:{city:'杭州',trip:'trip45',
+    guide:[{status:'visited',share:true,place:'花港',tip:'清晨',privateNote:'不公开'},
+      {status:'visited',share:false,place:'私宅'}],
+    rows:['empty','guide','emptyGrid'].includes(kind)?[]:[['a','湖边','photo/1'],['b','茶室','photo/2']]}})
   if(n.startsWith('photo/'))return r.fulfill({body:pics[n.endsWith('1')?0:1],contentType:'image/png'})
   return r.fulfill({path:path.resolve(studio,n)})
  })
- await p.goto("https://zine.invalid/index.html"+(kind==='grid'?'#grid':''))
+ await p.addInitScript(()=>window.addEventListener('DOMContentLoaded',()=>{
+  window.ZineHost.shareText=value=>window.shared=value
+ }))
+ await p.goto("https://zine.invalid/index.html"+(kind==='emptyGrid'?'#grid':['grid','guide'].includes(kind)?'#'+kind:''))
  }
- if(kind==='grid'){await p.waitForSelector('#artview canvas');console.log('grid',await p.innerText('#info'));continue}
+ if(kind==='broken'){
+  await p.waitForFunction(()=>$("status").textContent.includes("读取失败"))
+  assert(!await p.locator("main").isVisible())
+  await p.close();continue
+ }
+ if(kind==='emptyGrid'){
+  await p.waitForSelector('dialog[open]')
+  assert(!await p.locator('.jacket').count())
+  await p.setInputFiles('#files',[{name:'photo.png',mimeType:'image/png',buffer:pics[0]}])
+  await p.waitForSelector('.squares canvas')
+  assert(await p.evaluate(()=>t!==trip&&w.moments.slots.length===1))
+  await p.close();continue
+ }
+ if(kind==='guide'){
+  await p.waitForSelector('.itinerary')
+  await click('#exportBtn');await click('button:has-text("打开系统分享")')
+  const text=await p.evaluate(()=>window.shared)
+  assert(text.includes('花港')&&text.includes('清晨')&&!/私宅|不公开|北京|故宫/.test(text))
+  console.log('text-only share passed');await p.close();continue
+ }
+ if(kind==='grid'){await p.waitForSelector('.squares canvas');console.log('grid',await p.innerText('#info'));await p.close();continue}
  if(kind==='empty'){await click('button:has-text("看北京样册")')}
  await p.waitForSelector('dialog.reading .jacket')
  await shot(kind)

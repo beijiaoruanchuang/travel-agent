@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>途拾记 · 小刊工作室</title>
+<title>途拾记 · 旅途创作室</title>
 <link rel="stylesheet" href="studio.css">
-<header><strong>途拾记</strong><span class="sub">旅行小刊</span><button id="shelf">我的书架</button>
+<header><strong>途拾记</strong><span class="sub">旅途创作室</span><button id="shelf">我的书架</button>
 <span id="status"></span><button id="add">＋ 用我的照片</button><button class="primary" id="exportBtn">导出 ↓</button></header>
 <main>
-<div class="modes"><button id="read">翻阅</button><button id="overview">整册一览</button><button id="poster">撕纸海报</button><button id="grid">拼贴</button><button id="insight">我的记忆</button></div>
+<div class="modes"><button id="read">小刊</button><button id="overview">整册</button><button id="poster">海报</button><button id="grid">九宫格</button><button id="guide">朋友攻略</button><button id="insight">记忆</button></div>
 <div id="info"></div>
+<div id="social" hidden></div>
 <div id="artview" hidden></div>
 <section><button id="prev" aria-label="上一页">‹</button><div id="book"></div><button id="next" aria-label="下一页">›</button></section>
 <nav id="strip"></nav>
-<div id="tools"><button id="binding">跨页与插画</button><button id="zoom">单页细看</button></div>
+<div id="tools"><button id="binding">跨页与插画</button><button id="zoom">单页细看</button><button id="order">编排全书</button></div>
 <footer><button id="swap">替图</button><button id="edit">改字</button><button id="styleBtn">换版式</button><button id="lock">锁页</button><button id="regen">重新生成</button><button id="undo">撤销</button></footer>
 </main>
 <dialog><div class="row"><strong id="heading"></strong><button id="closeBtn">关闭 ×</button></div><div id="body"></div></dialog>
 <input type="file" accept="image/*" multiple hidden id="files">
 <div role="status" id="toast"></div>
 <script src="photos.js"></script><script src="sample.js"></script><script src="engine.js"></script>
-<script src="ink.js"></script><script src="spreads.js"></script><script src="binding.js"></script>
+<script src="ink.js"></script><script src="spreads.js"></script><script src="curate.js"></script><script src="album.js"></script><script src="social.js"></script><script src="binding.js"></script>
+<script src="guide.js"></script><script src="compose.js"></script>
+<script src="observations.js"></script><script src="insight.js"></script>
 <script src="render.js"></script><script src="paper.js"></script><script src="mosaic.js"></script><script src="studio.js"></script></html>

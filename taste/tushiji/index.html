@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste · 途拾记手账风</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css">
+<style>
+  :root { --canvas: #e4e2dc; --canvas-ink: #6e6e73; }
+  :root {
+    --taste-ground: #f8f6f0;
+    --taste-ink: #242925;
+    --taste-ink-soft: #6f7168;
+    --taste-accent: #b4533a;
+    --taste-sans: 'LXGW WenKai', serif;
+    --taste-radius: 14px 11px 15px 10px;
+    --taste-ease: cubic-bezier(.32,.72,0,1);
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · 途拾记手账风
+Source:   taste/directions/a2.html（本项目自绘样稿）· captured 2026-12-27
+Feels:    暖白纸上的手账：墨线毛边、水彩色块、安静
+Rules:    - 所有控件同一种毛边：位移 3.5px、波长约 17px，墨线 1.6–1.8px，不许有光滑圆角
+          - 底色 #f8f6f0，卡片 #fffdf8；水彩色只占约 20%，用于编号、标签、书脊、插画
+          - 页面标题 30px/700，下半部压一条 45% 赭黄划线
+          - 按下缩放到 0.96；面板与回弹 420ms cubic-bezier(.32,.72,0,1)
+Swaps:    无。source.png 是本项目自己的样稿，不提交
+Avoid:    投影浮层、渐变按钮、冷灰、光滑胶囊形、满屏大色块
+-->
+<template id="source" data-name="Source · 选定的 A2 样稿 1930×900 · 本项目自绘" data-w="720">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+img{width:100%}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<img src="source.png" alt="A2 样稿">
+</template>
+<template id="palette" data-name="Palette · 暖纸与六种水彩" data-w="640">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.s{display:flex;height:110px}.k{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:18px;font-size:12px;line-height:18px}.k i{display:block;width:16px;height:16px;border:1px solid var(--taste-ink);margin-bottom:6px}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<div class="s"><div style="flex:62;background:#f8f6f0"></div><div style="flex:12;background:#fffdf8"></div><div style="flex:9;background:#242925"></div><div style="flex:6;background:#24594c"></div><div style="flex:4;background:#b4533a"></div><div style="flex:2;background:#e0a638"></div><div style="flex:2;background:#3d6f8e"></div><div style="flex:1;background:#dc8f83"></div><div style="flex:1;background:#86a05a"></div><div style="flex:1;background:#7d6290"></div></div><div class="k"><div><i style="background:#f8f6f0"></i>#f8f6f0<br>纸色 · 页面底</div><div><i style="background:#fffdf8"></i>#fffdf8<br>卡片白 · 卡片与输入框</div><div><i style="background:#242925"></i>#242925<br>墨 · 文字与描边</div><div><i style="background:#24594c"></i>#24594c<br>松绿 · 主按钮</div><div><i style="background:#b4533a"></i>#b4533a<br>陶红 · 拾取与删除</div><div><i style="background:#e0a638"></i>#e0a638<br>赭黄 · 划线与此刻</div><div><i style="background:#3d6f8e"></i>#3d6f8e<br>黛蓝 · 旅程</div><div><i style="background:#dc8f83"></i>#dc8f83<br>豆沙粉 · 记忆</div><div><i style="background:#86a05a"></i>#86a05a<br>苔绿 · 作品</div><div><i style="background:#7d6290"></i>#7d6290<br>藤紫 · 理解与候选</div></div>
+</template>
+<template id="fonts" data-name="Fonts · 霞鹜文楷" data-w="520">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+b{font-size:72px;line-height:90px;font-weight:400}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<b>Aa 楷</b><p>ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz 0123456789</p><p>常规 400 · 正文、说明、时间<br><strong>加粗 700 · 标题与按钮</strong></p><p>LXGW WenKai（OFL），应用内打包 Lite 版</p>
+</template>
+<template id="type" data-name="Type scale · 从页面标题到说明" data-w="520">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+div{margin-bottom:14px}small{display:block;color:var(--taste-ink-soft);font-size:11px}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<div style="font-size:30px;line-height:38px;font-weight:700">雨停之后<small>page · 700 · 30/38 · 0</small></div><div style="font-size:22px;line-height:30px;font-weight:700">今天走哪一段<small>sheet · 700 · 22/30 · 0</small></div><div style="font-size:18px;line-height:26px;font-weight:700">巷口的旧灯牌<small>heading · 700 · 18/26 · 0</small></div><div style="font-size:15px;line-height:24px;font-weight:400">想在天黑前走到河边看一眼。<small>body · 400 · 15/24 · 0</small></div><div style="font-size:13px;line-height:20px;font-weight:400">步行 12 分钟 · 余量 30 分钟<small>note · 400 · 13/20 · 0</small></div><div style="font-size:12px;line-height:16px;font-weight:400">此刻 旅程 记忆<small>tab · 400 · 12/16 · 0</small></div>
+</template>
+<template id="signature" data-name="Signature · 胶带拍立得与雨窗水彩" data-w="560">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.p{margin:14px 10px 0;padding:12px;transform:rotate(-1.4deg);--r:5px}.t{position:absolute;width:78px;height:24px;top:-10px;--fill:#d9b56bb0;--edge:transparent;--r:2px}svg.a{display:block;width:100%;filter:url(#edge)}p{text-align:center;color:var(--taste-ink-soft);margin-top:6px}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<div class="p e"><i class="t e" style="left:-14px;transform:rotate(-8deg)"></i><i class="t e" style="right:-14px;transform:rotate(9deg)"></i><svg class="a" viewBox="0 0 320 240"><rect width="320" height="240" fill="#3d6f8e" opacity=".2"/><ellipse cx="80" cy="70" rx="90" ry="65" fill="#86a05a" opacity=".5"/><ellipse cx="260" cy="48" rx="58" ry="46" fill="#e0a638" opacity=".4"/><ellipse cx="44" cy="196" rx="64" ry="44" fill="#dc8f83" opacity=".5"/><g stroke="#242925" stroke-width="1.8"><path fill="#e0a638" fill-opacity=".75" d="M76 62h168v148H76zM160 62v148M76 134h168"/><path fill="#b4533a" d="M54 62q106-56 212 0l-8 14q-98-28-196 0z"/><path fill="#24594c" d="M88 180h9v30h-9zM110 180h9v30h-9z"/><path fill="#3d6f8e" d="M99 186h9v24h-9zM121 186h9v24h-9z"/><path fill="none" d="M28 212h264"/></g><circle cx="202" cy="160" r="13" fill="#242925"/><path fill="#242925" d="M186 210q0-36 16-36t18 36z"/></svg><p>雨里亮着的一扇窗</p></div>
+</template>
+<template id="buttons" data-name="Button · 主按钮、次按钮与分类标签的选中和按下" data-w="420">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.b{display:block;width:100%;height:52px;margin-bottom:12px;font-size:18px;font-weight:700}.r{display:flex;gap:8px}.c{flex:1;height:44px}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<button class="b e" style="--fill:#24594c;color:#fbf6e8">走这条路</button><button class="b e">先放一放</button><div class="r"><button class="c e" style="--fill:#3d6f8e;--edge:#3d6f8e;color:#fbf6e8" aria-pressed="true">时间</button><button class="c e" style="--fill:#e6ead9;--edge:#86a05a">地点</button><button class="c e" style="--fill:#f4e3dc;--edge:#dc8f83">人物</button></div>
+</template>
+<template id="row" data-name="List row · 左侧色条与状态标签" data-w="420">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.r{display:flex;gap:12px;align-items:center;padding:12px;margin-bottom:10px;--r:12px}.r::before{border-left:9px solid var(--c)}.r i{width:56px;height:52px;background:var(--c);opacity:.5;margin-left:8px;filter:url(#edge)}.r div{flex:1}.r small{display:block;color:var(--taste-ink-soft)}.g{padding:1px 10px;font-size:12px;--r:9px}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<div class="r e" style="--c:#86a05a"><i></i><div><strong>渡口的长椅</strong><small>坐到路灯亮起来</small></div><span class="g e" style="--edge:#86a05a">已到访</span></div><div class="r e" style="--c:#e0a638"><i></i><div><strong>拐角的面馆</strong><small>想试一碗汤面</small></div><span class="g e" style="--edge:#e0a638">计划中</span></div>
+</template>
+<template id="tabs" data-name="Tab bar · 五格与陶红加号" data-w="390">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:host{padding:30px 6px 8px}nav{display:flex;align-items:flex-end;text-align:center;font-size:12px}nav span{flex:1;color:var(--taste-ink-soft)}nav span.on{color:var(--taste-ink);font-weight:700}nav svg{display:block;margin:0 auto;width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;filter:url(#edge)}.p{display:block;width:54px;height:52px;margin:0 auto;font-size:30px;line-height:52px;--fill:#b4533a;--r:50%;color:#fbf6e8}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<nav><span class="on"><svg viewBox="0 0 30 30"><circle cx="17" cy="17" r="9" fill="#e0a638" stroke="none"/><circle cx="15" cy="15" r="6"/><path d="M15 3v3M15 24v3M3 15h3M24 15h3"/></svg>此刻</span><span><svg viewBox="0 0 30 30"><path d="M3 9l8-4 8 4 8-4v17l-8 4-8-4-8 4zM11 5v17M19 9v17"/></svg>旅程</span><span><button class="p e" aria-label="拾取">＋</button>拾取</span><span><svg viewBox="0 0 30 30"><path d="M5 6l15-2 2 19-15 2zM24 8l3 1-3 18-13-1"/></svg>记忆</span><span><svg viewBox="0 0 30 30"><path d="M3 7q6-3 12 1 6-4 12-1v18q-6-2-12 1-6-3-12 0zM15 8v18"/></svg>作品</span></nav>
+</template>
+<template id="sheet" data-name="Motion · 三档上拉面板 420ms 回弹" data-w="390">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:host{height:420px;overflow:hidden;background:#dfe4d8}.s{position:absolute;left:0;right:0;top:40px;height:440px;padding:0 22px;--fill:#f8f6f0;--r:26px;animation:up 6s var(--taste-ease) infinite}.s i{display:block;width:44px;height:6px;margin:10px auto;background:#9c9d94;filter:url(#edge)}@keyframes up{0%,20%{transform:translateY(240px)}35%,60%{transform:translateY(0)}75%,100%{transform:translateY(240px)}}button{position:absolute;right:12px;top:8px;padding:2px 12px}@media(prefers-reduced-motion:reduce){.s{animation:none}}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<button class="e">暂停</button><div class="s e"><i></i><h2>沿河慢走</h2><p>先到渡口，再去面馆。</p><p>天黑前在桥下停一会儿。</p></div>
+</template>
+<script>taste.setup('sheet',(root)=>{const b=root.querySelector('button'),s=root.querySelector('.s');b.onclick=()=>{const off=s.style.animationPlayState==='paused';s.style.animationPlayState=off?'running':'paused';b.textContent=off?'暂停':'播放'}})</script>
+<template id="application" data-name="Application · 连接电脑的空状态" data-w="420">
+<style>:host{display:block;position:relative;background:var(--taste-ground);color:var(--taste-ink);font:15px/24px var(--taste-sans);padding:24px}
+*{box-sizing:border-box;margin:0;padding:0}
+.e{position:relative;isolation:isolate;border:0;background:none;font:inherit;color:inherit}
+.e::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fill,#fffdf8);border:1.8px solid var(--edge,var(--taste-ink));border-radius:var(--r,var(--taste-radius));filter:url(#edge)}
+button{cursor:pointer;transition:transform .18s var(--taste-ease)}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--taste-accent);outline-offset:3px}
+svg.f{position:absolute;width:0;height:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.c{padding:22px;text-align:center;--edge:#7d6290;--fill:#ebe6ea}.c::before{border-style:dashed}button.e{height:50px;width:100%;margin-top:16px;font-weight:700;--fill:#24594c;color:#fbf6e8}</style>
+<svg class="f" aria-hidden="true"><filter id="edge" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.5"/></filter></svg>
+<div class="c e"><h3>还没连上你的电脑</h3><p>收下的内容先留在手机里，连上后再一起整理。</p><button class="e">再试一次</button></div>
+</template>
+</body>
+</html>
